@@ -1,0 +1,144 @@
+# ==========================================
+# Dependencies
+# ==========================================
+node_modules/
+*/node_modules/
+.pnp/
+.pnp.js
+
+# ==========================================
+# Build Outputs & Compilations
+# ==========================================
+dist/
+*/dist/
+build/
+*/build/
+out/
+*/out/
+*.tsbuildinfo
+.vite/
+*/.vite/
+
+# ==========================================
+# Agent & Automation Temporary Metadata
+# ==========================================
+.agents
+.agents/
+.agents/*
+.playwright-mcp
+.playwright-mcp/
+.playwright-mcp/*
+.gemini/
+.antigravity/
+brain/
+scratch/
+
+# ==========================================
+# Environment Variables & Secrets
+# ==========================================
+.env
+.env.*
+!.env.example
+*.env
+*.env.local
+*.env.development.local
+*.env.test.local
+*.env.production.local
+
+# ==========================================
+# Local Persistence, Storage & Uploads
+# ==========================================
+storage/
+backend/storage/
+backend/storage/data/
+backend/storage/uploads/
+uploads/
+*/uploads/
+interviewai_sandbox_*
+
+# ==========================================
+# Code Sandbox Ephemeral Files
+# ==========================================
+solution.js
+solution.ts
+solution.py
+
+# ==========================================
+# Python Cache & Virtual Environments
+# ==========================================
+__pycache__/
+*/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# ==========================================
+# Test Artifacts, Suites & Verification
+# ==========================================
+coverage/
+*/coverage/
+*.lcov
+test-results/
+playwright-report/
+scorecard-verification.png
+tests/
+*/tests/
+test/
+*/test/
+*.test.ts
+*.test.tsx
+*.test.js
+*.test.jsx
+*.spec.ts
+*.spec.tsx
+backend/vitest.config.ts
+
+# ==========================================
+# Logs & Process Dumps
+# ==========================================
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ==========================================
+# Editor & IDE Settings
+# ==========================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.sublime-project
+*.sublime-workspace
+
+# ==========================================
+# Operating System Files
+# ==========================================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+
+# ==========================================
+# Temporary & Scratch Files
+# ==========================================
+tmp/
+temp/
+*.tmp
+
+# ==========================================
+# Internal Documentation & Architecture Specs
+# ==========================================
+docs/
+docs/*
