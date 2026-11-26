@@ -1,3 +1,5 @@
+import { InterviewDifficulty } from '../../ai-orchestration/domain/IAIProvider.js';
+
 export type InterviewLifecycleStatus =
   | 'created'
   | 'preparing'
@@ -24,11 +26,16 @@ export interface InterviewSessionProps {
   interviewMode: 'technical' | 'behavioral' | 'mixed' | 'module_based';
   persona: 'professional' | 'friendly' | 'challenging' | 'strict';
   targetRole: string;
-  difficulty: 'junior' | 'mid' | 'senior' | 'staff';
+  difficulty: InterviewDifficulty;
   targetDurationMinutes: number;
   status: InterviewLifecycleStatus;
   currentTurnSequence: number;
   maxTurns: number;
+  mainQuestionCount?: number;
+  maxMainQuestions?: number;
+  currentTopic?: string;
+  followUpCountForCurrentTopic?: number;
+  askedTopics?: string[];
   resumeId?: string;
   resumeSnapshot?: Record<string, unknown>;
   learningContextId?: string;
@@ -48,11 +55,16 @@ export class InterviewSession {
   public readonly interviewMode: 'technical' | 'behavioral' | 'mixed' | 'module_based';
   public persona: 'professional' | 'friendly' | 'challenging' | 'strict';
   public targetRole: string;
-  public difficulty: 'junior' | 'mid' | 'senior' | 'staff';
+  public difficulty: InterviewDifficulty;
   public targetDurationMinutes: number;
   public status: InterviewLifecycleStatus;
   public currentTurnSequence: number;
   public maxTurns: number;
+  public mainQuestionCount: number;
+  public maxMainQuestions: number;
+  public currentTopic: string;
+  public followUpCountForCurrentTopic: number;
+  public askedTopics: string[];
   public resumeId?: string;
   public resumeSnapshot?: Record<string, unknown>;
   public learningContextId?: string;
@@ -76,6 +88,11 @@ export class InterviewSession {
     this.status = props.status;
     this.currentTurnSequence = props.currentTurnSequence;
     this.maxTurns = props.maxTurns;
+    this.mainQuestionCount = props.mainQuestionCount ?? 0;
+    this.maxMainQuestions = props.maxMainQuestions ?? 8;
+    this.currentTopic = props.currentTopic ?? '';
+    this.followUpCountForCurrentTopic = props.followUpCountForCurrentTopic ?? 0;
+    this.askedTopics = props.askedTopics ?? [];
     this.resumeId = props.resumeId;
     this.resumeSnapshot = props.resumeSnapshot;
     this.learningContextId = props.learningContextId;
@@ -133,6 +150,12 @@ export class InterviewSession {
       status: this.status,
       currentTurnSequence: this.currentTurnSequence,
       maxTurns: this.maxTurns,
+      mainQuestionCount: this.mainQuestionCount,
+      maxMainQuestions: this.maxMainQuestions,
+      currentTopic: this.currentTopic,
+      followUpCountForCurrentTopic: this.followUpCountForCurrentTopic,
+      askedTopics: this.askedTopics,
+      resumeId: this.resumeId,
       topicCoverage: this.topicCoverage,
       learningObjectives: this.learningObjectives,
       startedAt: this.startedAt,

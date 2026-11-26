@@ -11,9 +11,11 @@ import { ResumeRepository } from '../../modules/resume/infrastructure/ResumeRepo
 import { ResumeService } from '../../modules/resume/application/ResumeService.js';
 import { ResumeController } from '../../modules/resume/presentation/resumeController.js';
 
+import { OllamaAdapter } from '../../modules/ai-orchestration/infrastructure/OllamaAdapter.js';
 import { GeminiAdapter } from '../../modules/ai-orchestration/infrastructure/GeminiAdapter.js';
 import { MockAIAdapter } from '../../modules/ai-orchestration/infrastructure/MockAIAdapter.js';
 import { AIOrchestrator } from '../../modules/ai-orchestration/application/AIOrchestrator.js';
+import { IAIProvider } from '../../modules/ai-orchestration/domain/IAIProvider.js';
 
 import { SafetyService } from '../../modules/safety/application/SafetyService.js';
 
@@ -33,7 +35,7 @@ import { CodingController } from '../../modules/coding-assessment/presentation/c
 import { LearningIntegrationService } from '../../modules/learning-integration/application/LearningIntegrationService.js';
 import { IntegrationController } from '../../modules/learning-integration/presentation/integrationController.js';
 
-export function createContainer() {
+export function createContainer(overrides?: { aiProvider?: IAIProvider }) {
   // Persistence Repositories
   const userRepo = new UserRepository();
   const candidateProfileRepo = new CandidateProfileRepository();
@@ -44,8 +46,14 @@ export function createContainer() {
   const reportRepo = new PerformanceReportRepository();
   const codeSubmissionRepo = new CodeSubmissionRepository();
 
-  // Adapters & External Infrastructure
-  const aiProvider = config.AI_PROVIDER === 'gemini' ? new GeminiAdapter() : new MockAIAdapter();
+  // Adapters & External Infrastructure (100% offline Ollama default)
+  const aiProvider =
+    overrides?.aiProvider ??
+    (config.AI_PROVIDER === 'mock'
+      ? new MockAIAdapter()
+      : config.AI_PROVIDER === 'gemini'
+      ? new GeminiAdapter()
+      : new OllamaAdapter());
   const aiOrchestrator = new AIOrchestrator(aiProvider);
   const sandboxRunner = new SubprocessSandboxAdapter();
 
@@ -53,7 +61,7 @@ export function createContainer() {
   const safetyService = new SafetyService();
   const identityService = new IdentityService(userRepo);
   const candidateService = new CandidateService(candidateProfileRepo);
-  const resumeService = new ResumeService(resumeRepo);
+  const resumeService = new ResumeService(resumeRepo, aiOrchestrator);
   const codingService = new CodingAssessmentService(codeSubmissionRepo, sandboxRunner);
   const integrationService = new LearningIntegrationService();
   const interviewService = new InterviewSessionService(
@@ -63,7 +71,8 @@ export function createContainer() {
     reportRepo,
     aiOrchestrator,
     safetyService,
-    integrationService
+    integrationService,
+    resumeRepo
   );
 
   // Presentation Controllers

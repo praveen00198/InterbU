@@ -20,25 +20,34 @@ export interface CandidateProfile {
   updatedAt: string;
 }
 
+export interface ResumeSkillsGroup {
+  languages: string[];
+  frameworks: string[];
+  tools: string[];
+  concepts: string[];
+}
+
 export interface ResumeAnalysisData {
-  extractedSkills: string[];
-  experience: Array<{
-    company: string;
-    role: string;
-    duration: string;
-    highlights: string[];
-  }>;
+  name: string;
   education: Array<{
     institution: string;
     degree: string;
     year: string;
   }>;
+  skills: ResumeSkillsGroup;
   projects: Array<{
-    name: string;
-    techStack: string[];
+    title: string;
     description: string;
+    techStack: string[];
+  }>;
+  experience: Array<{
+    role: string;
+    company: string;
+    duration: string;
+    responsibilities: string[];
   }>;
   summary: string;
+  extractedSkills: string[];
 }
 
 export interface Resume {
@@ -48,6 +57,7 @@ export interface Resume {
   mimeType: string;
   fileSizeBytes: number;
   processingStatus: 'pending' | 'processing' | 'completed' | 'failed';
+  resumeText?: string;
   analysis?: ResumeAnalysisData;
   uploadedAt: string;
 }
@@ -59,6 +69,8 @@ export interface TopicCoverageItem {
   status: 'pending' | 'in_progress' | 'completed';
 }
 
+export type InterviewDifficulty = 'easy' | 'medium' | 'hard';
+
 export interface InterviewSession {
   id: string;
   userId: string;
@@ -66,7 +78,7 @@ export interface InterviewSession {
   interviewMode: 'technical' | 'behavioral' | 'mixed' | 'module_based';
   persona: 'professional' | 'friendly' | 'challenging' | 'strict';
   targetRole: string;
-  difficulty: 'junior' | 'mid' | 'senior' | 'staff';
+  difficulty: InterviewDifficulty;
   targetDurationMinutes: number;
   status:
     | 'created'
@@ -81,6 +93,12 @@ export interface InterviewSession {
     | 'abandoned';
   currentTurnSequence: number;
   maxTurns: number;
+  mainQuestionCount: number;
+  maxMainQuestions: number;
+  currentTopic: string;
+  followUpCountForCurrentTopic: number;
+  askedTopics: string[];
+  resumeId?: string;
   topicCoverage: TopicCoverageItem[];
   learningObjectives?: string[];
   startedAt?: string;
@@ -95,6 +113,9 @@ export interface InterviewTurn {
   speaker: 'interviewer' | 'candidate';
   messageType: 'question' | 'answer' | 'clarification' | 'code_prompt';
   text: string;
+  topic?: string;
+  isFollowUp?: boolean;
+  expectedConcepts?: string[];
   audioUrl?: string;
   createdAt: string;
 }
@@ -105,6 +126,14 @@ export interface AnswerEvaluation {
   turnId: string;
   questionText: string;
   candidateAnswer: string;
+  topic?: string;
+  isFollowUp?: boolean;
+  completenessScore: number;
+  technicalDepthScore: number;
+  clarityScore: number;
+  gaps: string[];
+  strengths: string[];
+  verdict: 'weak' | 'average' | 'good';
   scores: {
     technicalAccuracy: number;
     conceptualDepth: number;
@@ -128,6 +157,12 @@ export interface PerformanceReport {
   reportVersion: string;
   overallScore: number;
   grade: string;
+  categoryScores: {
+    technical: number;
+    communication: number;
+    problemSolving: number;
+    behavioral: number;
+  };
   competencyBreakdown: {
     technicalAccuracy: number;
     conceptualDepth: number;
@@ -136,11 +171,33 @@ export interface PerformanceReport {
   };
   strengths: string[];
   weaknesses: string[];
+  topicWiseFeedback: Array<{
+    topic: string;
+    score: number;
+    feedback: string;
+  }>;
+  recommendations: string[];
+  suggestedTopicsToStudy: string[];
   learningRoadmap: Array<{
     topic: string;
     recommendation: string;
   }>;
   generatedAt: string;
+}
+
+export interface SystemHealthStatus {
+  status: string;
+  uptimeSeconds: number;
+  database: 'connected' | 'local-file-fallback';
+  llm: {
+    reachable: boolean;
+    url: string;
+    model: string;
+    modelAvailable: boolean;
+    availableModels: string[];
+    error?: string;
+  };
+  timestamp: string;
 }
 
 export interface CrisisResource {

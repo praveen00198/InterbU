@@ -7,7 +7,6 @@ import {
   PlayCircle,
   FileText,
   History,
-  Link2,
   User,
   LogOut,
   Menu,
@@ -22,10 +21,9 @@ export const Navbar: React.FC = () => {
 
   const navLinks = [
     { to: '/dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-    { to: '/interview/new', label: 'Start Interview', icon: <PlayCircle className="w-4 h-4" /> },
     { to: '/resumes', label: 'Resumes', icon: <FileText className="w-4 h-4" /> },
-    { to: '/history', label: 'History', icon: <History className="w-4 h-4" /> },
-    { to: '/platform-a', label: 'Platform A Bridge', icon: <Link2 className="w-4 h-4" /> },
+    { to: '/interview/new', label: 'Start Interview', icon: <PlayCircle className="w-4 h-4" /> },
+    { to: '/history', label: 'Past Sessions', icon: <History className="w-4 h-4" /> },
   ];
 
   const handleLogout = () => {

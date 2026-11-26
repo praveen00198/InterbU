@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   AlertCircle,
   Play,
-  BookOpen,
   ShieldCheck,
   RefreshCw,
 } from 'lucide-react';

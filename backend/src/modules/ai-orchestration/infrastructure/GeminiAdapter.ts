@@ -5,11 +5,13 @@ import { logger } from '../../../shared/utilities/logger.js';
 import {
   IAIProvider,
   InterviewPromptContext,
+  FollowUpPromptContext,
   GeneratedQuestionResult,
   AnswerEvaluationContext,
   AnswerEvaluationResult,
   ReportSynthesisContext,
   PerformanceReportResult,
+  StructuredResumeProfile,
 } from '../domain/IAIProvider.js';
 import { MockAIAdapter } from './MockAIAdapter.js';
 
@@ -29,13 +31,19 @@ function cleanJsonResponse(raw: string): string {
 const GeneratedQuestionSchema = z.object({
   questionText: z.string().min(5),
   topic: z.string().default('General Engineering'),
-  difficulty: z.enum(['junior', 'mid', 'senior', 'staff']).default('mid'),
+  difficulty: z.enum(['easy', 'medium', 'hard']).default('medium'),
   questionType: z.enum(['conceptual', 'deep_dive_probe', 'coding_challenge', 'behavioral_scenario']).default('conceptual'),
   expectedConcepts: z.array(z.string()).default([]),
   rationale: z.string().default('Assessing core engineering competency.'),
 });
 
 const AnswerEvaluationSchema = z.object({
+  completenessScore: z.number().min(0).max(10).default(7),
+  technicalDepthScore: z.number().min(0).max(10).default(7),
+  clarityScore: z.number().min(0).max(10).default(7),
+  gaps: z.array(z.string()).default([]),
+  strengths: z.array(z.string()).default([]),
+  verdict: z.enum(['weak', 'average', 'good']).default('average'),
   demonstratedConcepts: z.array(z.string()).default([]),
   partiallyUnderstoodConcepts: z.array(z.string()).default([]),
   missingConcepts: z.array(z.string()).default([]),
@@ -53,6 +61,14 @@ const AnswerEvaluationSchema = z.object({
 const PerformanceReportSchema = z.object({
   overallScore: z.number().min(0).max(100),
   grade: z.string().default('Hire'),
+  categoryScores: z
+    .object({
+      technical: z.number().min(0).max(100),
+      communication: z.number().min(0).max(100),
+      problemSolving: z.number().min(0).max(100),
+      behavioral: z.number().min(0).max(100),
+    })
+    .default({ technical: 70, communication: 70, problemSolving: 70, behavioral: 70 }),
   competencyBreakdown: z.object({
     technicalAccuracy: z.number().min(0).max(100),
     conceptualDepth: z.number().min(0).max(100),
@@ -61,6 +77,11 @@ const PerformanceReportSchema = z.object({
   }),
   strengths: z.array(z.string()).default([]),
   weaknesses: z.array(z.string()).default([]),
+  topicWiseFeedback: z
+    .array(z.object({ topic: z.string(), score: z.number(), feedback: z.string() }))
+    .default([]),
+  recommendations: z.array(z.string()).default([]),
+  suggestedTopicsToStudy: z.array(z.string()).default([]),
   learningRoadmap: z.array(
     z.object({
       topic: z.string(),
@@ -84,6 +105,14 @@ export class GeminiAdapter implements IAIProvider {
     } else {
       logger.info('No GEMINI_API_KEY configured. Operating with deterministic MockAIAdapter.', { operation: 'AIBootstrap' });
     }
+  }
+
+  async extractResumeProfile(normalizedResumeText: string): Promise<StructuredResumeProfile> {
+    return this.fallbackAdapter.extractResumeProfile(normalizedResumeText);
+  }
+
+  async generateFollowUp(context: FollowUpPromptContext): Promise<GeneratedQuestionResult> {
+    return this.fallbackAdapter.generateFollowUp(context);
   }
 
   async generateQuestion(context: InterviewPromptContext): Promise<GeneratedQuestionResult> {

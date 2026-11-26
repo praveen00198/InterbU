@@ -1,181 +1,220 @@
 import {
-  IAIProvider,
-  InterviewPromptContext,
-  GeneratedQuestionResult,
   AnswerEvaluationContext,
   AnswerEvaluationResult,
-  ReportSynthesisContext,
+  FollowUpPromptContext,
+  GeneratedQuestionResult,
+  IAIProvider,
+  InterviewPromptContext,
   PerformanceReportResult,
+  ReportSynthesisContext,
+  StructuredResumeProfile,
 } from '../domain/IAIProvider.js';
 
+/**
+ * Deterministic Mock AI Adapter used ONLY when AI_PROVIDER=mock (for automated unit/integration tests).
+ */
 export class MockAIAdapter implements IAIProvider {
+  async extractResumeProfile(normalizedResumeText: string): Promise<StructuredResumeProfile> {
+    const known = ['JavaScript', 'TypeScript', 'React', 'Node.js', 'Python', 'MongoDB', 'Docker', 'SQL'];
+    const found = known.filter((k) => new RegExp(`\\b${k.replace('.', '\\.')}\\b`, 'i').test(normalizedResumeText));
+    return {
+      name: 'Candidate',
+      education: [{ institution: 'University', degree: 'B.Tech Computer Science', year: '2025' }],
+      skills: {
+        languages: found.filter((s) => ['JavaScript', 'TypeScript', 'Python', 'SQL'].includes(s)),
+        frameworks: found.filter((s) => ['React', 'Node.js'].includes(s)),
+        tools: found.filter((s) => ['MongoDB', 'Docker'].includes(s)),
+        concepts: ['REST APIs', 'Data Structures'],
+      },
+      projects: [
+        {
+          title: 'Resume Extracted Project',
+          description: normalizedResumeText.slice(0, 140) || 'Web engineering project.',
+          techStack: found.slice(0, 4),
+        },
+      ],
+      experience: [],
+      summary: normalizedResumeText.slice(0, 200),
+    };
+  }
+
   async generateQuestion(context: InterviewPromptContext): Promise<GeneratedQuestionResult> {
-    const seq = context.currentTurnSequence;
+    const seq = context.currentMainQuestionNumber;
+    const skills = context.candidateProfile
+      ? [
+          ...context.candidateProfile.skills.languages,
+          ...context.candidateProfile.skills.frameworks,
+          ...context.candidateProfile.skills.tools,
+        ]
+      : [];
+    const primarySkill = skills[(seq - 1) % Math.max(skills.length, 1)] || 'Node.js';
+    const project = context.candidateProfile?.projects?.[0];
 
-    if (context.interviewMode === 'module_based' && context.learningObjectives && context.learningObjectives.length > 0) {
-      const objective = context.learningObjectives[(seq - 1) % context.learningObjectives.length];
+    if (context.interviewMode === 'behavioral') {
       return {
-        questionText: `Let's focus on your module assessment: Can you explain how you would ${objective.toLowerCase()} in a real-world scenario?`,
-        topic: 'Module Learning Objective',
+        questionText: `Tell me about a challenging bug or disagreement you faced${project ? ` while building ${project.title}` : ''}. How did you resolve it and what did you learn?`,
+        topic: `Conflict Resolution & Ownership ${seq}`,
+        difficulty: context.difficulty,
+        questionType: 'behavioral_scenario',
+        expectedConcepts: ['Situation context', 'Action taken', 'Measurable outcome', 'Reflection'],
+        rationale: 'Evaluates behavioral ownership and communication.',
+        isFollowUp: false,
+      };
+    }
+
+    if (seq === 1 && project) {
+      return {
+        questionText: `Looking at your project "${project.title}", what was the hardest technical trade-off you made with ${project.techStack.join(', ') || primarySkill}?`,
+        topic: `${project.title} Architecture`,
         difficulty: context.difficulty,
         questionType: 'conceptual',
-        expectedConcepts: ['Core principle', 'Trade-offs', 'Best practice implementation'],
-        rationale: 'Assessing understanding of selected course module objective.',
-      };
-    }
-
-    if (seq === 1) {
-      return {
-        questionText: `Welcome to your ${context.targetRole} interview. To start, could you explain the architecture of a high-impact project you have built and the key trade-offs you made?`,
-        topic: 'System Architecture & Project Experience',
-        difficulty: context.difficulty,
-        questionType: 'conceptual',
-        expectedConcepts: ['Architecture breakdown', 'Design trade-offs', 'Data flow', 'Bottlenecks'],
-        rationale: 'Assesses candidate background and architectural baseline.',
-      };
-    }
-
-    if (seq === 2) {
-      return {
-        questionText: `Following up on that: When your system experiences a sudden 10x traffic spike, what specific strategies do you use for caching, database connection pooling, and mitigating race conditions?`,
-        topic: 'Concurrency & Scalability',
-        difficulty: context.difficulty,
-        questionType: 'deep_dive_probe',
-        expectedConcepts: ['Cache invalidation', 'Stampede mitigation', 'Connection pool limits', 'Idempotency'],
-        rationale: 'Probes scalability and concurrency depth.',
-      };
-    }
-
-    if (seq === 3 && context.interviewMode !== 'behavioral') {
-      return {
-        questionText: `Let's work through a practical problem: How would you design and implement an algorithm to find the longest substring without repeating characters in O(n) time? Explain your pointer mechanics and data structure choices.`,
-        topic: 'Algorithms & Data Structures',
-        difficulty: context.difficulty,
-        questionType: 'coding_challenge',
-        expectedConcepts: ['Sliding window pattern', 'Hash map / Set lookup', 'Time complexity O(n)', 'Space complexity'],
-        rationale: 'Evaluates algorithmic reasoning and optimal data structure selection.',
+        expectedConcepts: ['Architecture choices', 'Trade-offs', 'Bottlenecks'],
+        rationale: 'Personalized opening question grounded in candidate project.',
+        isFollowUp: false,
       };
     }
 
     return {
-      questionText: `In a production incident where response latency degrades significantly under high load, walk me through your step-by-step diagnostic workflow using telemetry, logs, and profiling.`,
-      topic: 'Production Engineering & Observability',
+      questionText: `In ${primarySkill}, how would you diagnose and fix a performance or concurrency bottleneck at ${context.difficulty} scale?`,
+      topic: `${primarySkill} Engineering #${seq}`,
       difficulty: context.difficulty,
       questionType: 'conceptual',
-      expectedConcepts: ['Distributed tracing', 'Database slow queries', 'Memory leaks / GC pauses', 'P99 metrics'],
-      rationale: 'Assesses production debugging and observability discipline.',
+      expectedConcepts: ['Root cause analysis', 'Caching/indexing', 'Trade-offs'],
+      rationale: 'Tests skill-specific engineering depth.',
+      isFollowUp: false,
+    };
+  }
+
+  async generateFollowUp(context: FollowUpPromptContext): Promise<GeneratedQuestionResult> {
+    const targetGap = context.gaps[0] || 'concrete implementation details';
+    return {
+      questionText: `You touched on the idea briefly, but could you go deeper into ${targetGap} for ${context.topic}? Specifically, how would you handle edge cases?`,
+      topic: context.topic,
+      difficulty: context.difficulty,
+      questionType: 'deep_dive_probe',
+      expectedConcepts: [targetGap, 'Edge cases'],
+      rationale: `Follow-up probing gap: ${targetGap}`,
+      isFollowUp: true,
     };
   }
 
   async evaluateAnswer(context: AnswerEvaluationContext): Promise<AnswerEvaluationResult> {
     const text = context.candidateAnswerText.trim();
-    const wordCount = text.split(/\s+/).length;
+    const wordCount = text.split(/\s+/).filter(Boolean).length;
 
-    // Semantic evaluation heuristics for mock
-    let technicalAccuracy = 80;
-    let conceptualDepth = 75;
-    let reasoningLogic = 80;
-    let communicationClarity = 85;
+    let completenessScore = 7;
+    let technicalDepthScore = 7;
+    let clarityScore = 8;
+    let verdict: 'weak' | 'average' | 'good' = 'good';
+    const gaps: string[] = [];
+    const strengths: string[] = [];
 
-    const demonstrated: string[] = [];
-    const missing: string[] = [];
-    const partial: string[] = [];
-
-    if (wordCount < 10) {
-      technicalAccuracy = 35;
-      conceptualDepth = 25;
-      reasoningLogic = 30;
-      communicationClarity = 40;
-      missing.push('Detailed explanation', 'Concrete technical trade-offs');
+    if (wordCount < 12) {
+      completenessScore = 3;
+      technicalDepthScore = 2;
+      clarityScore = 4;
+      verdict = 'weak';
+      gaps.push('Missing concrete technical depth', 'No trade-offs or real examples provided');
+    } else if (wordCount < 30) {
+      completenessScore = 6;
+      technicalDepthScore = 5;
+      clarityScore = 6;
+      verdict = 'average';
+      strengths.push('Addresses the core prompt');
+      gaps.push('Could elaborate on failure modes and metrics');
     } else {
-      demonstrated.push('Relevant core conceptual terms', 'Systematic approach to problem');
-      if (text.toLowerCase().includes('trade-off') || text.toLowerCase().includes('latency') || text.toLowerCase().includes('scale')) {
-        conceptualDepth += 10;
-        demonstrated.push('Trade-off analysis');
-      } else {
-        partial.push('Deep-dive into system trade-offs');
-      }
-
-      if (text.toLowerCase().includes('cache') || text.toLowerCase().includes('database') || text.toLowerCase().includes('time complexity')) {
-        technicalAccuracy += 10;
-        demonstrated.push('Technical domain terminology');
-      }
+      completenessScore = 8;
+      technicalDepthScore = 8;
+      clarityScore = 8;
+      verdict = 'good';
+      strengths.push('Thorough explanation with clear structure', 'Covers practical engineering reasoning');
     }
 
-    technicalAccuracy = Math.min(100, Math.max(10, technicalAccuracy));
-    conceptualDepth = Math.min(100, Math.max(10, conceptualDepth));
-    reasoningLogic = Math.min(100, Math.max(10, reasoningLogic));
-    communicationClarity = Math.min(100, Math.max(10, communicationClarity));
-
+    const technicalAccuracyScore = completenessScore * 10;
+    const conceptualDepthScore = technicalDepthScore * 10;
+    const communicationClarityScore = clarityScore * 10;
+    const reasoningLogicScore = Math.round((technicalAccuracyScore + conceptualDepthScore) / 2);
     const compositeScore = Math.round(
-      technicalAccuracy * 0.4 +
-      conceptualDepth * 0.3 +
-      reasoningLogic * 0.2 +
-      communicationClarity * 0.1
+      technicalAccuracyScore * 0.4 + conceptualDepthScore * 0.4 + communicationClarityScore * 0.2
     );
 
-    const quotations = text.length > 30 ? [`"${text.slice(0, 100)}..."`] : [];
-
     return {
-      demonstratedConcepts: demonstrated,
-      partiallyUnderstoodConcepts: partial,
-      missingConcepts: missing,
+      completenessScore,
+      technicalDepthScore,
+      clarityScore,
+      gaps,
+      strengths,
+      verdict,
+      demonstratedConcepts: strengths,
+      partiallyUnderstoodConcepts: [],
+      missingConcepts: gaps,
       misconceptions: [],
-      technicalAccuracyScore: technicalAccuracy,
-      conceptualDepthScore: conceptualDepth,
-      reasoningLogicScore: reasoningLogic,
-      communicationClarityScore: communicationClarity,
+      technicalAccuracyScore,
+      conceptualDepthScore,
+      reasoningLogicScore,
+      communicationClarityScore,
       compositeScore,
-      confidence: 0.92,
-      evidenceQuotations: quotations,
+      confidence: 0.9,
+      evidenceQuotations: text.length > 20 ? [`"${text.slice(0, 80)}..."`] : [],
       interviewerObservation:
-        compositeScore >= 75
-          ? 'Clear and reasoned explanation demonstrating solid foundational knowledge.'
-          : 'Answer communicates partial understanding; needs deeper investigation into operational trade-offs.',
+        verdict === 'good'
+          ? 'Strong, structured explanation with solid depth.'
+          : verdict === 'average'
+          ? 'Reasonable answer, though deeper trade-off analysis would strengthen it.'
+          : 'Brief or incomplete response; needs deeper explanation and concrete examples.',
     };
   }
 
   async synthesizeReport(context: ReportSynthesisContext): Promise<PerformanceReportResult> {
     const scores = context.evaluations.map((e) => e.compositeScore);
-    const avgScore = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 75;
+    const overallScore = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
 
-    let grade = 'Proficient';
-    if (avgScore >= 85) grade = 'Strong Hire';
-    else if (avgScore >= 70) grade = 'Hire';
-    else if (avgScore >= 55) grade = 'Developing';
-    else grade = 'Needs Improvement';
+    let grade = 'Needs Improvement';
+    if (overallScore >= 85) grade = 'Strong Hire';
+    else if (overallScore >= 70) grade = 'Hire';
+    else if (overallScore >= 50) grade = 'Developing';
 
-    const techAvg = Math.round(context.evaluations.reduce((acc, e) => acc + e.technicalAccuracyScore, 0) / (scores.length || 1));
-    const depthAvg = Math.round(context.evaluations.reduce((acc, e) => acc + e.conceptualDepthScore, 0) / (scores.length || 1));
-    const logicAvg = Math.round(context.evaluations.reduce((acc, e) => acc + e.reasoningLogicScore, 0) / (scores.length || 1));
-    const commAvg = Math.round(context.evaluations.reduce((acc, e) => acc + e.communicationClarityScore, 0) / (scores.length || 1));
+    const techAvg = Math.round(
+      context.evaluations.reduce((acc, e) => acc + e.technicalAccuracyScore, 0) / (scores.length || 1)
+    );
+    const depthAvg = Math.round(
+      context.evaluations.reduce((acc, e) => acc + e.conceptualDepthScore, 0) / (scores.length || 1)
+    );
+    const commAvg = Math.round(
+      context.evaluations.reduce((acc, e) => acc + e.communicationClarityScore, 0) / (scores.length || 1)
+    );
+
+    const topicWiseFeedback = context.evaluations.map((e, idx) => ({
+      topic: e.topic || `Question ${idx + 1}`,
+      score: e.compositeScore,
+      feedback: e.interviewerObservation,
+    }));
 
     return {
-      overallScore: avgScore,
+      overallScore,
       grade,
-      competencyBreakdown: {
-        technicalAccuracy: techAvg || 75,
-        conceptualDepth: depthAvg || 70,
-        problemSolving: logicAvg || 75,
-        communication: commAvg || 80,
+      categoryScores: {
+        technical: techAvg,
+        communication: commAvg,
+        problemSolving: depthAvg,
+        behavioral: commAvg,
       },
-      strengths: [
-        'Structured thought process with clear bottom-line-up-front explanations.',
-        'Good grasp of concurrency concepts and architecture patterns.',
+      competencyBreakdown: {
+        technicalAccuracy: techAvg,
+        conceptualDepth: depthAvg,
+        problemSolving: depthAvg,
+        communication: commAvg,
+      },
+      strengths: context.evaluations.flatMap((e) => e.strengths).slice(0, 4),
+      weaknesses: context.evaluations.flatMap((e) => e.gaps).slice(0, 4),
+      topicWiseFeedback,
+      recommendations: [
+        'Practice structuring answers using concrete examples and measurable trade-offs.',
+        'Deep-dive into edge cases and failure modes for your primary stack.',
       ],
-      weaknesses: [
-        'Could provide deeper quantitative metrics when analyzing latency bottlenecks.',
-        'Practice explaining distributed lock failure modes under edge cases.',
-      ],
+      suggestedTopicsToStudy: ['System Trade-offs', 'Concurrency & Caching'],
       learningRoadmap: [
-        {
-          topic: 'High-Concurrency Caching Patterns',
-          recommendation: 'Review probabilistic early expiration and distributed single-flight locks to prevent cache stampedes.',
-        },
-        {
-          topic: 'Observability & Distributed Tracing',
-          recommendation: 'Deep dive into OpenTelemetry spans and context propagation across asynchronous message queues.',
-        },
+        { topic: 'System Trade-offs', recommendation: 'Compare latency, consistency, and complexity across designs.' },
       ],
     };
   }

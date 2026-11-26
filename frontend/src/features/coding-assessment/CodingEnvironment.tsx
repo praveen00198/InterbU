@@ -20,9 +20,6 @@ export interface CodingEnvironmentProps {
 }
 
 export const CodingEnvironment: React.FC<CodingEnvironmentProps> = ({
-  sessionId,
-  turnId,
-  initialProblemDescription = 'Write an algorithm to solve the problem described by the interviewer.',
   onSubmitCode,
 }) => {
   const [language, setLanguage] = useState<'typescript' | 'javascript' | 'python'>('javascript');

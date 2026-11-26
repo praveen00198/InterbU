@@ -7,7 +7,15 @@ export interface IAnswerEvaluationDocument {
   turnId: string;
   questionText: string;
   candidateAnswer: string;
+  topic?: string;
+  isFollowUp?: boolean;
   rubricVersion: string;
+  completenessScore: number;
+  technicalDepthScore: number;
+  clarityScore: number;
+  gaps: string[];
+  strengths: string[];
+  verdict: 'weak' | 'average' | 'good';
   scores: AnswerEvaluationScores;
   demonstratedConcepts: string[];
   partiallyUnderstoodConcepts: string[];
@@ -25,7 +33,15 @@ const AnswerEvaluationSchema = new Schema<IAnswerEvaluationDocument>(
     turnId: { type: String, required: true, unique: true },
     questionText: { type: String, required: true },
     candidateAnswer: { type: String, required: true },
-    rubricVersion: { type: String, default: '1.0' },
+    topic: { type: String, default: '' },
+    isFollowUp: { type: Boolean, default: false },
+    rubricVersion: { type: String, default: '2.0' },
+    completenessScore: { type: Number, default: 0 },
+    technicalDepthScore: { type: Number, default: 0 },
+    clarityScore: { type: Number, default: 0 },
+    gaps: { type: [String], default: [] },
+    strengths: { type: [String], default: [] },
+    verdict: { type: String, enum: ['weak', 'average', 'good'], default: 'average' },
     scores: {
       technicalAccuracy: { type: Number, required: true },
       conceptualDepth: { type: Number, required: true },

@@ -8,11 +8,16 @@ export interface IInterviewSessionDocument {
   interviewMode: 'technical' | 'behavioral' | 'mixed' | 'module_based';
   persona: 'professional' | 'friendly' | 'challenging' | 'strict';
   targetRole: string;
-  difficulty: 'junior' | 'mid' | 'senior' | 'staff';
+  difficulty: 'easy' | 'medium' | 'hard';
   targetDurationMinutes: number;
   status: string;
   currentTurnSequence: number;
   maxTurns: number;
+  mainQuestionCount: number;
+  maxMainQuestions: number;
+  currentTopic: string;
+  followUpCountForCurrentTopic: number;
+  askedTopics: string[];
   resumeId?: string;
   resumeSnapshot?: Record<string, unknown>;
   learningContextId?: string;
@@ -33,11 +38,16 @@ const InterviewSessionSchema = new Schema<IInterviewSessionDocument>(
     interviewMode: { type: String, enum: ['technical', 'behavioral', 'mixed', 'module_based'], required: true },
     persona: { type: String, enum: ['professional', 'friendly', 'challenging', 'strict'], default: 'professional' },
     targetRole: { type: String, required: true },
-    difficulty: { type: String, enum: ['junior', 'mid', 'senior', 'staff'], default: 'mid' },
+    difficulty: { type: String, enum: ['easy', 'medium', 'hard'], default: 'medium' },
     targetDurationMinutes: { type: Number, default: 30 },
     status: { type: String, required: true, default: 'created' },
     currentTurnSequence: { type: Number, default: 0 },
-    maxTurns: { type: Number, default: 6 },
+    maxTurns: { type: Number, default: 24 },
+    mainQuestionCount: { type: Number, default: 0 },
+    maxMainQuestions: { type: Number, default: 8 },
+    currentTopic: { type: String, default: '' },
+    followUpCountForCurrentTopic: { type: Number, default: 0 },
+    askedTopics: { type: [String], default: [] },
     resumeId: { type: String },
     resumeSnapshot: { type: Schema.Types.Mixed },
     learningContextId: { type: String },

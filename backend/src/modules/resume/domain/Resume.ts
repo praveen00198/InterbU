@@ -1,22 +1,32 @@
+export interface ResumeSkillsGroup {
+  languages: string[];
+  frameworks: string[];
+  tools: string[];
+  concepts: string[];
+}
+
 export interface ResumeAnalysisData {
-  extractedSkills: string[];
-  experience: Array<{
-    company: string;
-    role: string;
-    duration: string;
-    highlights: string[];
-  }>;
+  name: string;
   education: Array<{
     institution: string;
     degree: string;
     year: string;
   }>;
+  skills: ResumeSkillsGroup;
   projects: Array<{
-    name: string;
-    techStack: string[];
+    title: string;
     description: string;
+    techStack: string[];
+  }>;
+  experience: Array<{
+    role: string;
+    company: string;
+    duration: string;
+    responsibilities: string[];
   }>;
   summary: string;
+  // Flattened convenience array derived from skills.*
+  extractedSkills: string[];
 }
 
 export interface ResumeProps {
@@ -28,6 +38,7 @@ export interface ResumeProps {
   fileSizeBytes: number;
   checksumSha256: string;
   processingStatus: 'pending' | 'processing' | 'completed' | 'failed';
+  resumeText?: string;
   analysis?: ResumeAnalysisData;
   uploadedAt: Date;
 }
@@ -41,6 +52,7 @@ export class Resume {
   public readonly fileSizeBytes: number;
   public readonly checksumSha256: string;
   public processingStatus: 'pending' | 'processing' | 'completed' | 'failed';
+  public resumeText?: string;
   public analysis?: ResumeAnalysisData;
   public readonly uploadedAt: Date;
 
@@ -53,6 +65,7 @@ export class Resume {
     this.fileSizeBytes = props.fileSizeBytes;
     this.checksumSha256 = props.checksumSha256;
     this.processingStatus = props.processingStatus;
+    this.resumeText = props.resumeText;
     this.analysis = props.analysis;
     this.uploadedAt = props.uploadedAt;
   }
@@ -65,6 +78,7 @@ export class Resume {
       mimeType: this.mimeType,
       fileSizeBytes: this.fileSizeBytes,
       processingStatus: this.processingStatus,
+      resumeText: this.resumeText,
       analysis: this.analysis,
       uploadedAt: this.uploadedAt,
     };

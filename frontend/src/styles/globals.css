@@ -21,11 +21,11 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   }
 }
 
-/* Glassmorphism subtle surface utility following MASTER.md */
+/* Glassmorphism subtle surface utility */
 .glass-panel {
   background: rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(12px);
@@ -61,3 +61,21 @@
 .animate-audio-bar-3 { animation: audio-pulse 0.9s ease-in-out infinite 0.4s; }
 .animate-audio-bar-4 { animation: audio-pulse 1.2s ease-in-out infinite 0.1s; }
 .animate-audio-bar-5 { animation: audio-pulse 0.7s ease-in-out infinite 0.3s; }
+
+/* Clean offline Print-to-PDF stylesheet for ReportPage */
+@media print {
+  header,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+  }
+
+  .print-break-inside-avoid {
+    break-inside: avoid;
+  }
+}

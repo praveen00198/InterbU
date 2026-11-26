@@ -28,8 +28,12 @@ export function createApp(container: AppContainer): Express {
 
   app.use(requestLogger);
 
-  // Mount API V1 routes
-  app.use(config.API_PREFIX, createApiRouter(container));
+  // Mount API routes at both /api/v1 (canonical) and /api (Section 5 REST aliases)
+  const apiRouter = createApiRouter(container);
+  app.use(config.API_PREFIX, apiRouter);
+  if (config.API_PREFIX !== '/api') {
+    app.use('/api', apiRouter);
+  }
 
   // Centralized Error Handler
   app.use(errorHandler);

@@ -2,10 +2,12 @@ import {
   User,
   CandidateProfile,
   Resume,
+  ResumeAnalysisData,
   InterviewSession,
   InterviewTurn,
   AnswerEvaluation,
   PerformanceReport,
+  SystemHealthStatus,
   CrisisResource,
   CompactLearningContext,
 } from '../../types/index.js';
@@ -114,6 +116,11 @@ class ApiClient {
     });
   }
 
+  // Health & Local LLM Diagnostics
+  async getHealth() {
+    return this.request<SystemHealthStatus>('/health');
+  }
+
   // Resume Management
   async uploadResume(file: File) {
     const formData = new FormData();
@@ -121,6 +128,20 @@ class ApiClient {
     return this.request<Resume>('/resumes/upload', {
       method: 'POST',
       body: formData,
+    });
+  }
+
+  async uploadResumeText(resumeText: string, filename = 'pasted-resume.txt') {
+    return this.request<Resume>('/resumes/upload', {
+      method: 'POST',
+      body: JSON.stringify({ resumeText, filename }),
+    });
+  }
+
+  async updateResumeAnalysis(id: string, analysis: Partial<ResumeAnalysisData>) {
+    return this.request<Resume>(`/resumes/${id}/analysis`, {
+      method: 'PUT',
+      body: JSON.stringify(analysis),
     });
   }
 
@@ -143,6 +164,7 @@ class ApiClient {
     targetRole: string;
     difficulty: string;
     targetDurationMinutes: number;
+    maxMainQuestions?: number;
     resumeId?: string;
   }) {
     return this.request<InterviewSession>('/interviews', {
@@ -177,6 +199,7 @@ class ApiClient {
       evaluation: AnswerEvaluation;
       nextQuestion: InterviewTurn | null;
       isComplete: boolean;
+      adaptiveDecision?: string;
     }>(`/interviews/${sessionId}/turns`, {
       method: 'POST',
       body: JSON.stringify({ sequence, answerText }),

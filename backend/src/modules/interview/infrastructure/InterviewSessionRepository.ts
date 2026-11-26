@@ -3,6 +3,7 @@ import { InterviewSession, InterviewLifecycleStatus } from '../domain/InterviewS
 import { InterviewSessionModel, IInterviewSessionDocument } from './MongooseInterviewSession.js';
 import { isDatabaseConnected } from '../../../infrastructure/database/connection.js';
 import { PersistentFileStore } from '../../../infrastructure/database/fileStore.js';
+import { normalizeDifficulty } from '../../ai-orchestration/infrastructure/llmService.js';
 
 export class InterviewSessionRepository implements IInterviewSessionRepository {
   private memorySessions = new Map<string, InterviewSession>();
@@ -19,11 +20,16 @@ export class InterviewSessionRepository implements IInterviewSessionRepository {
           interviewMode: item.interviewMode,
           persona: item.persona,
           targetRole: item.targetRole,
-          difficulty: item.difficulty,
+          difficulty: normalizeDifficulty(item.difficulty),
           targetDurationMinutes: item.targetDurationMinutes,
           status: item.status as InterviewLifecycleStatus,
           currentTurnSequence: item.currentTurnSequence,
           maxTurns: item.maxTurns,
+          mainQuestionCount: item.mainQuestionCount ?? item.currentTurnSequence ?? 0,
+          maxMainQuestions: item.maxMainQuestions ?? 8,
+          currentTopic: item.currentTopic ?? '',
+          followUpCountForCurrentTopic: item.followUpCountForCurrentTopic ?? 0,
+          askedTopics: item.askedTopics ?? [],
           resumeId: item.resumeId,
           resumeSnapshot: item.resumeSnapshot,
           learningContextId: item.learningContextId,
@@ -47,11 +53,16 @@ export class InterviewSessionRepository implements IInterviewSessionRepository {
       interviewMode: doc.interviewMode,
       persona: doc.persona,
       targetRole: doc.targetRole,
-      difficulty: doc.difficulty,
+      difficulty: normalizeDifficulty(doc.difficulty),
       targetDurationMinutes: doc.targetDurationMinutes,
       status: doc.status as InterviewLifecycleStatus,
       currentTurnSequence: doc.currentTurnSequence,
       maxTurns: doc.maxTurns,
+      mainQuestionCount: doc.mainQuestionCount ?? 0,
+      maxMainQuestions: doc.maxMainQuestions ?? 8,
+      currentTopic: doc.currentTopic ?? '',
+      followUpCountForCurrentTopic: doc.followUpCountForCurrentTopic ?? 0,
+      askedTopics: doc.askedTopics ?? [],
       resumeId: doc.resumeId,
       resumeSnapshot: doc.resumeSnapshot,
       learningContextId: doc.learningContextId,
@@ -97,6 +108,11 @@ export class InterviewSessionRepository implements IInterviewSessionRepository {
         status: session.status,
         currentTurnSequence: session.currentTurnSequence,
         maxTurns: session.maxTurns,
+        mainQuestionCount: session.mainQuestionCount,
+        maxMainQuestions: session.maxMainQuestions,
+        currentTopic: session.currentTopic,
+        followUpCountForCurrentTopic: session.followUpCountForCurrentTopic,
+        askedTopics: session.askedTopics,
         resumeId: session.resumeId,
         resumeSnapshot: session.resumeSnapshot,
         learningContextId: session.learningContextId,
@@ -119,7 +135,12 @@ export class InterviewSessionRepository implements IInterviewSessionRepository {
         session.id,
         {
           status: session.status,
+          difficulty: session.difficulty,
           currentTurnSequence: session.currentTurnSequence,
+          mainQuestionCount: session.mainQuestionCount,
+          currentTopic: session.currentTopic,
+          followUpCountForCurrentTopic: session.followUpCountForCurrentTopic,
+          askedTopics: session.askedTopics,
           topicCoverage: session.topicCoverage,
           startedAt: session.startedAt,
           completedAt: session.completedAt,

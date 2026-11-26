@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../app/providers/AuthContext.js';
 import { api } from '../../services/api/client.js';
-import { InterviewSession, Resume } from '../../types/index.js';
+import { InterviewSession, Resume, SystemHealthStatus } from '../../types/index.js';
 import { Button } from '../../components/ui/Button.js';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../components/ui/Card.js';
 import { Badge } from '../../components/ui/Badge.js';
@@ -22,17 +22,20 @@ export const DashboardPage: React.FC = () => {
   const { user, profile } = useAuth();
   const [sessions, setSessions] = useState<InterviewSession[]>([]);
   const [resumes, setResumes] = useState<Resume[]>([]);
+  const [health, setHealth] = useState<SystemHealthStatus | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [sessionsData, resumesData] = await Promise.all([
+        const [sessionsData, resumesData, healthData] = await Promise.all([
           api.listInterviews().catch(() => []),
           api.listResumes().catch(() => []),
+          api.getHealth().catch(() => null),
         ]);
         setSessions(sessionsData);
         setResumes(resumesData);
+        setHealth(healthData);
       } catch (err) {
         console.error('Failed to load dashboard data', err);
       } finally {
@@ -284,13 +287,25 @@ export const DashboardPage: React.FC = () => {
                 <Link2 className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="font-semibold text-sm text-foreground">Platform A LMS Integration</h3>
-                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                  Test the external assessment launch protocol with signed HMAC tokens.
-                </p>
-                <Link to="/platform-a" className="inline-block mt-3 text-xs font-semibold text-primary hover:underline">
-                  Open Integration Console →
-                </Link>
+                <h3 className="font-semibold text-sm text-foreground">Local Runtime Status</h3>
+                <div className="text-xs text-muted-foreground mt-1 space-y-1">
+                  <p>
+                    AI Model:{' '}
+                    <span className={health?.llm.reachable && health?.llm.modelAvailable ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
+                      {health?.llm.reachable
+                        ? health.llm.modelAvailable
+                          ? `${health.llm.model} (Ready)`
+                          : `${health.llm.model} (Run: ollama pull ${health.llm.model})`
+                        : 'Ollama offline'}
+                    </span>
+                  </p>
+                  <p>
+                    Database:{' '}
+                    <span className="font-semibold text-foreground">
+                      {health?.database === 'connected' ? 'MongoDB Connected' : 'Local JSON Fallback'}
+                    </span>
+                  </p>
+                </div>
               </div>
             </div>
           </Card>

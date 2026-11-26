@@ -17,6 +17,7 @@ export function createResumeRouter(controller: ResumeController): Router {
   router.post('/upload', upload.single('resume'), controller.upload);
   router.get('/', controller.list);
   router.get('/:id/analysis', controller.getAnalysis);
+  router.put('/:id/analysis', controller.updateAnalysis);
   router.delete('/:id', controller.delete);
 
   return router;

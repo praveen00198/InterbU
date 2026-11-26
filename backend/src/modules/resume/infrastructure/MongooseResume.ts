@@ -10,6 +10,7 @@ export interface IResumeDocument {
   fileSizeBytes: number;
   checksumSha256: string;
   processingStatus: 'pending' | 'processing' | 'completed' | 'failed';
+  resumeText?: string;
   analysis?: ResumeAnalysisData;
   uploadedAt: Date;
 }
@@ -28,6 +29,7 @@ const ResumeSchema = new Schema<IResumeDocument>(
       enum: ['pending', 'processing', 'completed', 'failed'],
       default: 'pending',
     },
+    resumeText: { type: String, default: '' },
     analysis: {
       type: Schema.Types.Mixed,
       default: null,

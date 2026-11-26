@@ -1,14 +1,18 @@
 import { v4 as uuidv4 } from 'uuid';
+import { config } from '../../../config/index.js';
 import { IInterviewSessionRepository } from '../domain/IInterviewSessionRepository.js';
-import { InterviewSession, InterviewLifecycleStatus, TopicCoverageItem } from '../domain/InterviewSession.js';
+import { InterviewSession, TopicCoverageItem } from '../domain/InterviewSession.js';
 import { IInterviewTurnRepository } from '../../conversation/domain/IInterviewTurnRepository.js';
 import { InterviewTurn } from '../../conversation/domain/InterviewTurn.js';
 import { IAnswerEvaluationRepository } from '../../semantic-evaluation/domain/IAnswerEvaluationRepository.js';
 import { AnswerEvaluation } from '../../semantic-evaluation/domain/AnswerEvaluation.js';
 import { AIOrchestrator } from '../../ai-orchestration/application/AIOrchestrator.js';
+import { InterviewDifficulty, StructuredResumeProfile } from '../../ai-orchestration/domain/IAIProvider.js';
+import { normalizeDifficulty } from '../../ai-orchestration/infrastructure/llmService.js';
 import { SafetyService } from '../../safety/application/SafetyService.js';
 import { IPerformanceReportRepository, PerformanceReport } from '../../reporting/domain/PerformanceReport.js';
 import { LearningIntegrationService } from '../../learning-integration/application/LearningIntegrationService.js';
+import { IResumeRepository } from '../../resume/domain/IResumeRepository.js';
 import { NotFoundError, ForbiddenError, ValidationError, SafetyInterventionError } from '../../../shared/errors/index.js';
 import { logger } from '../../../shared/utilities/logger.js';
 
@@ -18,8 +22,9 @@ export interface CreateInterviewDTO {
   interviewMode: 'technical' | 'behavioral' | 'mixed' | 'module_based';
   persona: 'professional' | 'friendly' | 'challenging' | 'strict';
   targetRole: string;
-  difficulty: 'junior' | 'mid' | 'senior' | 'staff';
+  difficulty: InterviewDifficulty | 'junior' | 'mid' | 'senior' | 'staff';
   targetDurationMinutes: number;
+  maxMainQuestions?: number;
   resumeId?: string;
   resumeSnapshot?: Record<string, unknown>;
   learningContextId?: string;
@@ -33,6 +38,43 @@ export interface SubmitAnswerDTO {
   answerText: string;
 }
 
+export type AdaptiveDecision =
+  | 'follow_up_weak'
+  | 'follow_up_average'
+  | 'advance_new_topic'
+  | 'difficulty_increased'
+  | 'interview_completed';
+
+/**
+ * Safely converts an untyped resumeSnapshot into a StructuredResumeProfile if it matches.
+ */
+function toStructuredProfile(snapshot?: Record<string, unknown>): StructuredResumeProfile | null {
+  if (!snapshot) return null;
+  const s = snapshot as any;
+  if (s.skills && typeof s.skills === 'object' && !Array.isArray(s.skills)) {
+    return {
+      name: s.name || 'Candidate',
+      education: Array.isArray(s.education) ? s.education : [],
+      skills: {
+        languages: s.skills.languages || [],
+        frameworks: s.skills.frameworks || [],
+        tools: s.skills.tools || [],
+        concepts: s.skills.concepts || [],
+      },
+      projects: Array.isArray(s.projects) ? s.projects : [],
+      experience: Array.isArray(s.experience) ? s.experience : [],
+      summary: s.summary || '',
+    };
+  }
+  return null;
+}
+
+function stepUpDifficulty(current: InterviewDifficulty): InterviewDifficulty {
+  if (current === 'easy') return 'medium';
+  if (current === 'medium') return 'hard';
+  return 'hard';
+}
+
 export class InterviewSessionService {
   constructor(
     private sessionRepo: IInterviewSessionRepository,
@@ -41,18 +83,30 @@ export class InterviewSessionService {
     private reportRepo: IPerformanceReportRepository,
     private aiOrchestrator: AIOrchestrator,
     private safetyService: SafetyService,
-    private integrationService?: LearningIntegrationService
+    private integrationService?: LearningIntegrationService,
+    private resumeRepo?: IResumeRepository
   ) {}
 
   async createSession(dto: CreateInterviewDTO): Promise<InterviewSession> {
     const sessionId = `sess_${uuidv4().replace(/-/g, '').slice(0, 16)}`;
+    const normalizedDiff = normalizeDifficulty(dto.difficulty);
+    const maxMainQuestions = dto.maxMainQuestions ?? (dto.interviewMode === 'module_based' ? 4 : config.DEFAULT_MAIN_QUESTIONS);
 
-    // Build initial topic coverage
-    const topics: TopicCoverageItem[] = [
-      { topic: 'System & Solution Architecture', targetQuestions: 2, askedQuestions: 0, status: 'pending' },
-      { topic: 'Technical Problem Solving & Concurrency', targetQuestions: 2, askedQuestions: 0, status: 'pending' },
-      { topic: 'Code Quality & Production Resiliency', targetQuestions: 2, askedQuestions: 0, status: 'pending' },
-    ];
+    // Load candidate resume analysis snapshot if resumeId is supplied
+    let resumeSnapshot = dto.resumeSnapshot;
+    if (!resumeSnapshot && dto.resumeId && this.resumeRepo) {
+      const resume = await this.resumeRepo.findById(dto.resumeId);
+      if (resume) {
+        if (resume.userId !== dto.userId) {
+          throw new ForbiddenError('Access denied to selected resume');
+        }
+        if (resume.analysis) {
+          resumeSnapshot = resume.analysis as unknown as Record<string, unknown>;
+        }
+      }
+    }
+
+    const topics: TopicCoverageItem[] = [];
 
     const session = new InterviewSession({
       id: sessionId,
@@ -61,13 +115,18 @@ export class InterviewSessionService {
       interviewMode: dto.interviewMode,
       persona: dto.persona,
       targetRole: dto.targetRole,
-      difficulty: dto.difficulty,
+      difficulty: normalizedDiff,
       targetDurationMinutes: dto.targetDurationMinutes,
       status: 'created',
       currentTurnSequence: 0,
-      maxTurns: dto.interviewMode === 'module_based' ? 4 : 6,
+      maxTurns: maxMainQuestions * 3, // allows up to 2 follow-ups per main question
+      mainQuestionCount: 0,
+      maxMainQuestions,
+      currentTopic: '',
+      followUpCountForCurrentTopic: 0,
+      askedTopics: [],
       resumeId: dto.resumeId,
-      resumeSnapshot: dto.resumeSnapshot,
+      resumeSnapshot,
       learningContextId: dto.learningContextId,
       learningObjectives: dto.learningObjectives || [],
       topicCoverage: topics,
@@ -94,24 +153,39 @@ export class InterviewSessionService {
 
     session.transition('in_progress');
     session.currentTurnSequence = 1;
+    session.mainQuestionCount = 1;
 
-    // Generate first question via AI
+    const candidateProfile = toStructuredProfile(session.resumeSnapshot);
+
+    // Generate personalized first question via local LLaMA
     const generated = await this.aiOrchestrator.generateNextQuestion(
       {
         targetRole: session.targetRole,
-        experienceTier: 'senior',
+        experienceTier: session.difficulty === 'easy' ? 'entry' : session.difficulty === 'hard' ? 'senior' : 'mid',
         interviewMode: session.interviewMode,
         persona: session.persona,
         difficulty: session.difficulty,
+        currentMainQuestionNumber: 1,
+        maxMainQuestions: session.maxMainQuestions,
         currentTurnSequence: 1,
         maxTurns: session.maxTurns,
         topicCoverage: session.topicCoverage,
+        askedTopics: [],
+        previouslyAskedQuestions: [],
+        candidateProfile,
         candidateResumeSummary: session.resumeSnapshot ? JSON.stringify(session.resumeSnapshot) : undefined,
         learningObjectives: session.learningObjectives,
         recentTurns: [],
       },
       []
     );
+
+    session.currentTopic = generated.topic;
+    session.followUpCountForCurrentTopic = 0;
+    session.askedTopics = [generated.topic];
+    session.topicCoverage = [
+      { topic: generated.topic, targetQuestions: 1, askedQuestions: 1, status: 'in_progress' },
+    ];
 
     const questionTurnId = `turn_${uuidv4().replace(/-/g, '').slice(0, 16)}`;
     const questionTurn = new InterviewTurn({
@@ -121,6 +195,9 @@ export class InterviewSessionService {
       speaker: 'interviewer',
       messageType: generated.questionType === 'coding_challenge' ? 'code_prompt' : 'question',
       text: generated.questionText,
+      topic: generated.topic,
+      isFollowUp: false,
+      expectedConcepts: generated.expectedConcepts,
       createdAt: new Date(),
     });
 
@@ -135,6 +212,7 @@ export class InterviewSessionService {
     evaluation: AnswerEvaluation;
     nextQuestion: InterviewTurn | null;
     isComplete: boolean;
+    adaptiveDecision: AdaptiveDecision;
   }> {
     const session = await this.sessionRepo.findById(dto.sessionId);
     if (!session) throw new NotFoundError('Interview session not found');
@@ -156,7 +234,20 @@ export class InterviewSessionService {
       throw new SafetyInterventionError(safetyCheck.interventionMessage!, safetyCheck.crisisResources);
     }
 
-    // 2. Record Candidate Answer Turn
+    // 2. Locate matching interviewer question turn
+    const priorTurns = await this.turnRepo.findBySessionId(session.id);
+    const questionTurn =
+      priorTurns.find((t) => t.speaker === 'interviewer' && t.sequence === dto.sequence) ||
+      priorTurns.filter((t) => t.speaker === 'interviewer').pop();
+
+    const questionText = questionTurn ? questionTurn.text : 'Previous interview question';
+    const currentTopic = questionTurn?.topic || session.currentTopic || 'Software Engineering';
+    const expectedConcepts =
+      questionTurn?.expectedConcepts && questionTurn.expectedConcepts.length > 0
+        ? questionTurn.expectedConcepts
+        : ['Core concepts', 'Concrete implementation details', 'Trade-offs'];
+
+    // 3. Record Candidate Answer Turn
     const answerTurnId = `turn_${uuidv4().replace(/-/g, '').slice(0, 16)}`;
     const answerTurn = new InterviewTurn({
       id: answerTurnId,
@@ -165,20 +256,18 @@ export class InterviewSessionService {
       speaker: 'candidate',
       messageType: 'answer',
       text: dto.answerText,
+      topic: currentTopic,
+      isFollowUp: questionTurn?.isFollowUp ?? false,
       createdAt: new Date(),
     });
     await this.turnRepo.create(answerTurn);
 
-    // 3. Find the matching question
-    const turns = await this.turnRepo.findBySessionId(session.id);
-    const questionTurn = turns.find((t) => t.speaker === 'interviewer' && t.sequence === dto.sequence);
-    const questionText = questionTurn ? questionTurn.text : 'Previous interview question';
-
-    // 4. Semantic Answer Evaluation
+    // 4. Evaluate Answer with Local LLaMA (0-10 scores + gaps + strengths + verdict)
     const evalResult = await this.aiOrchestrator.evaluateAnswer({
       questionText,
+      topic: currentTopic,
       candidateAnswerText: dto.answerText,
-      expectedConcepts: ['Core architectural concepts', 'Trade-offs', 'Scalability'],
+      expectedConcepts,
       targetRole: session.targetRole,
       difficulty: session.difficulty,
     });
@@ -190,7 +279,15 @@ export class InterviewSessionService {
       turnId: answerTurnId,
       questionText,
       candidateAnswer: dto.answerText,
-      rubricVersion: '1.0',
+      topic: currentTopic,
+      isFollowUp: questionTurn?.isFollowUp ?? false,
+      rubricVersion: '2.0',
+      completenessScore: evalResult.completenessScore,
+      technicalDepthScore: evalResult.technicalDepthScore,
+      clarityScore: evalResult.clarityScore,
+      gaps: evalResult.gaps,
+      strengths: evalResult.strengths,
+      verdict: evalResult.verdict,
       scores: {
         technicalAccuracy: evalResult.technicalAccuracyScore,
         conceptualDepth: evalResult.conceptualDepthScore,
@@ -208,9 +305,69 @@ export class InterviewSessionService {
     });
     await this.evaluationRepo.create(evaluation);
 
-    // 5. Check if session has reached completion
+    // 5. Adaptive Interviewing Decision Engine
+    const candidateProfile = toStructuredProfile(session.resumeSnapshot);
+    const shouldFollowUpWeak =
+      evalResult.verdict === 'weak' && session.followUpCountForCurrentTopic < 2;
+    const shouldFollowUpAverage =
+      evalResult.verdict === 'average' && session.followUpCountForCurrentTopic < 1;
+
     const nextSequence = session.currentTurnSequence + 1;
-    if (nextSequence > session.maxTurns) {
+
+    // Case A / B: Stay on SAME topic and probe detected gap (max 2 follow-ups per topic)
+    if (shouldFollowUpWeak || shouldFollowUpAverage) {
+      const adaptiveDecision: AdaptiveDecision = shouldFollowUpWeak ? 'follow_up_weak' : 'follow_up_average';
+      const nextFollowUpNum = session.followUpCountForCurrentTopic + 1;
+
+      const followUp = await this.aiOrchestrator.generateFollowUp({
+        targetRole: session.targetRole,
+        interviewMode: session.interviewMode,
+        persona: session.persona,
+        difficulty: session.difficulty,
+        topic: currentTopic,
+        previousQuestion: questionText,
+        candidateAnswer: dto.answerText,
+        gaps: evalResult.gaps.length > 0 ? evalResult.gaps : evalResult.missingConcepts,
+        verdict: evalResult.verdict,
+        followUpNumber: nextFollowUpNum,
+        candidateProfile,
+      });
+
+      session.currentTurnSequence = nextSequence;
+      session.followUpCountForCurrentTopic = nextFollowUpNum;
+      await this.sessionRepo.update(session);
+
+      const followUpTurn = new InterviewTurn({
+        id: `turn_${uuidv4().replace(/-/g, '').slice(0, 16)}`,
+        sessionId: session.id,
+        sequence: nextSequence,
+        speaker: 'interviewer',
+        messageType: 'clarification',
+        text: followUp.questionText,
+        topic: currentTopic,
+        isFollowUp: true,
+        expectedConcepts: followUp.expectedConcepts,
+        createdAt: new Date(),
+      });
+      await this.turnRepo.create(followUpTurn);
+
+      return {
+        session,
+        evaluation,
+        nextQuestion: followUpTurn,
+        isComplete: false,
+        adaptiveDecision,
+      };
+    }
+
+    // Mark current topic as completed in coverage tracker
+    const covItem = session.topicCoverage.find((c) => c.topic === currentTopic);
+    if (covItem) {
+      covItem.status = 'completed';
+    }
+
+    // Case C: Check if N main questions have been completed
+    if (session.mainQuestionCount >= session.maxMainQuestions) {
       session.transition('completed');
       await this.sessionRepo.update(session);
       await this.generateFinalReport(session.id, session.userId);
@@ -220,39 +377,74 @@ export class InterviewSessionService {
         evaluation,
         nextQuestion: null,
         isComplete: true,
+        adaptiveDecision: 'interview_completed',
       };
     }
 
-    // 6. Generate Adaptive Next Question with Anti-Repetition
-    const askedQuestions = turns.filter((t) => t.speaker === 'interviewer').map((t) => t.text);
+    // Move to a NEW topic; if candidate gave a strong ("good") answer, optionally step up difficulty
+    let adaptiveDecision: AdaptiveDecision = 'advance_new_topic';
+    const avgTenScore = (evalResult.completenessScore + evalResult.technicalDepthScore + evalResult.clarityScore) / 3;
+    if (evalResult.verdict === 'good' && avgTenScore >= 7.5 && session.difficulty !== 'hard') {
+      session.difficulty = stepUpDifficulty(session.difficulty);
+      adaptiveDecision = 'difficulty_increased';
+    }
+
+    const allTurns = [...priorTurns, answerTurn];
+    const askedQuestions = allTurns.filter((t) => t.speaker === 'interviewer').map((t) => t.text);
+    const nextMainNum = session.mainQuestionCount + 1;
+
     const generated = await this.aiOrchestrator.generateNextQuestion(
       {
         targetRole: session.targetRole,
-        experienceTier: 'senior',
+        experienceTier: session.difficulty === 'easy' ? 'entry' : session.difficulty === 'hard' ? 'senior' : 'mid',
         interviewMode: session.interviewMode,
         persona: session.persona,
         difficulty: session.difficulty,
+        currentMainQuestionNumber: nextMainNum,
+        maxMainQuestions: session.maxMainQuestions,
         currentTurnSequence: nextSequence,
         maxTurns: session.maxTurns,
         topicCoverage: session.topicCoverage,
+        askedTopics: session.askedTopics,
+        previouslyAskedQuestions: askedQuestions,
+        candidateProfile,
         candidateResumeSummary: session.resumeSnapshot ? JSON.stringify(session.resumeSnapshot) : undefined,
         learningObjectives: session.learningObjectives,
-        recentTurns: turns.slice(-4).map((t) => ({ speaker: t.speaker, text: t.text })),
+        recentTurns: allTurns.slice(-6).map((t) => ({
+          speaker: t.speaker,
+          text: t.text,
+          topic: t.topic,
+          isFollowUp: t.isFollowUp,
+        })),
       },
       askedQuestions
     );
 
     session.currentTurnSequence = nextSequence;
+    session.mainQuestionCount = nextMainNum;
+    session.currentTopic = generated.topic;
+    session.followUpCountForCurrentTopic = 0;
+    if (!session.askedTopics.includes(generated.topic)) {
+      session.askedTopics.push(generated.topic);
+    }
+    session.topicCoverage.push({
+      topic: generated.topic,
+      targetQuestions: 1,
+      askedQuestions: 1,
+      status: 'in_progress',
+    });
     await this.sessionRepo.update(session);
 
-    const nextQId = `turn_${uuidv4().replace(/-/g, '').slice(0, 16)}`;
     const nextQuestionTurn = new InterviewTurn({
-      id: nextQId,
+      id: `turn_${uuidv4().replace(/-/g, '').slice(0, 16)}`,
       sessionId: session.id,
       sequence: nextSequence,
       speaker: 'interviewer',
       messageType: generated.questionType === 'coding_challenge' ? 'code_prompt' : 'question',
       text: generated.questionText,
+      topic: generated.topic,
+      isFollowUp: false,
+      expectedConcepts: generated.expectedConcepts,
       createdAt: new Date(),
     });
     await this.turnRepo.create(nextQuestionTurn);
@@ -262,6 +454,7 @@ export class InterviewSessionService {
       evaluation,
       nextQuestion: nextQuestionTurn,
       isComplete: false,
+      adaptiveDecision,
     };
   }
 
@@ -271,42 +464,82 @@ export class InterviewSessionService {
 
     const session = await this.sessionRepo.findById(sessionId);
     if (!session) throw new NotFoundError('Session not found');
+    if (session.userId !== userId) throw new ForbiddenError('Access denied to this session');
 
     const turns = await this.turnRepo.findBySessionId(sessionId);
     const evaluations = await this.evaluationRepo.findBySessionId(sessionId);
 
-    const synthesized = await this.aiOrchestrator.synthesizeReport({
-      targetRole: session.targetRole,
-      difficulty: session.difficulty,
-      interviewMode: session.interviewMode,
-      turns: turns.map((t) => ({ sequence: t.sequence, speaker: t.speaker, text: t.text })),
-      evaluations: evaluations.map((e) => ({
-        demonstratedConcepts: e.demonstratedConcepts,
-        partiallyUnderstoodConcepts: e.partiallyUnderstoodConcepts,
-        missingConcepts: e.missingConcepts,
-        misconceptions: e.misconceptions,
-        technicalAccuracyScore: e.scores.technicalAccuracy,
-        conceptualDepthScore: e.scores.conceptualDepth,
-        reasoningLogicScore: e.scores.reasoningLogic,
-        communicationClarityScore: e.scores.communicationClarity,
-        compositeScore: e.scores.compositeScore,
-        confidence: 0.9,
-        evidenceQuotations: e.evidenceQuotations,
-        interviewerObservation: e.feedback,
-      })),
-    });
+    const candidateProfile = toStructuredProfile(session.resumeSnapshot);
+
+    let synthesized;
+    if (evaluations.length === 0) {
+      // Handle early exit before any answers were submitted
+      synthesized = {
+        overallScore: 0,
+        grade: 'Incomplete',
+        categoryScores: { technical: 0, communication: 0, problemSolving: 0, behavioral: 0 },
+        competencyBreakdown: { technicalAccuracy: 0, conceptualDepth: 0, problemSolving: 0, communication: 0 },
+        strengths: ['Session initialized'],
+        weaknesses: ['No candidate answers were submitted before ending the interview.'],
+        topicWiseFeedback: [],
+        recommendations: ['Complete at least 3-5 interview questions to receive an AI-graded performance analysis.'],
+        suggestedTopicsToStudy: [],
+        learningRoadmap: [],
+      };
+    } else {
+      synthesized = await this.aiOrchestrator.synthesizeReport({
+        targetRole: session.targetRole,
+        difficulty: session.difficulty,
+        interviewMode: session.interviewMode,
+        candidateName: candidateProfile?.name,
+        turns: turns.map((t) => ({
+          sequence: t.sequence,
+          speaker: t.speaker,
+          text: t.text,
+          topic: t.topic,
+          isFollowUp: t.isFollowUp,
+        })),
+        evaluations: evaluations.map((e) => ({
+          completenessScore: e.completenessScore,
+          technicalDepthScore: e.technicalDepthScore,
+          clarityScore: e.clarityScore,
+          gaps: e.gaps,
+          strengths: e.strengths,
+          verdict: e.verdict,
+          questionText: e.questionText,
+          topic: e.topic,
+          isFollowUp: e.isFollowUp,
+          demonstratedConcepts: e.demonstratedConcepts,
+          partiallyUnderstoodConcepts: e.partiallyUnderstoodConcepts,
+          missingConcepts: e.missingConcepts,
+          misconceptions: e.misconceptions,
+          technicalAccuracyScore: e.scores.technicalAccuracy,
+          conceptualDepthScore: e.scores.conceptualDepth,
+          reasoningLogicScore: e.scores.reasoningLogic,
+          communicationClarityScore: e.scores.communicationClarity,
+          compositeScore: e.scores.compositeScore,
+          confidence: 0.9,
+          evidenceQuotations: e.evidenceQuotations,
+          interviewerObservation: e.feedback,
+        })),
+      });
+    }
 
     const reportId = `rep_${uuidv4().replace(/-/g, '').slice(0, 16)}`;
     const report = new PerformanceReport({
       id: reportId,
       sessionId,
       userId,
-      reportVersion: '1.0',
+      reportVersion: '2.0',
       overallScore: synthesized.overallScore,
       grade: synthesized.grade,
+      categoryScores: synthesized.categoryScores,
       competencyBreakdown: synthesized.competencyBreakdown,
       strengths: synthesized.strengths,
       weaknesses: synthesized.weaknesses,
+      topicWiseFeedback: synthesized.topicWiseFeedback,
+      recommendations: synthesized.recommendations,
+      suggestedTopicsToStudy: synthesized.suggestedTopicsToStudy,
       learningRoadmap: synthesized.learningRoadmap,
       generatedAt: new Date(),
     });
@@ -333,7 +566,10 @@ export class InterviewSessionService {
     return saved;
   }
 
-  async getSession(userId: string, sessionId: string): Promise<{ session: InterviewSession; turns: InterviewTurn[]; evaluations: AnswerEvaluation[]; report: PerformanceReport | null }> {
+  async getSession(
+    userId: string,
+    sessionId: string
+  ): Promise<{ session: InterviewSession; turns: InterviewTurn[]; evaluations: AnswerEvaluation[]; report: PerformanceReport | null }> {
     const session = await this.sessionRepo.findById(sessionId);
     if (!session) throw new NotFoundError('Session not found');
     if (session.userId !== userId) throw new ForbiddenError('Access denied to this session');

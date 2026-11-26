@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../app/providers/AuthContext.js';
 import { Button } from '../../components/ui/Button.js';
 import { Input } from '../../components/ui/Input.js';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/Card.js';
+import { Card, CardHeader, CardContent } from '../../components/ui/Card.js';
 import { Sparkles, Mail, Lock, User as UserIcon, AlertCircle } from 'lucide-react';
 
 export const AuthPage: React.FC = () => {

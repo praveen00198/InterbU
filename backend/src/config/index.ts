@@ -13,9 +13,17 @@ const envSchema = z.object({
   JWT_ACCESS_EXPIRY: z.string().default('15m'),
   JWT_REFRESH_EXPIRY: z.string().default('7d'),
 
+  // Support both MONGO_URI and legacy MONGODB_URI
+  MONGO_URI: z.string().optional(),
   MONGODB_URI: z.string().default('mongodb://localhost:27017/interviewgenai'),
 
-  AI_PROVIDER: z.enum(['gemini', 'mock']).default('mock'),
+  // Local LLM via Ollama (100% offline default)
+  AI_PROVIDER: z.enum(['ollama', 'mock', 'gemini']).default('ollama'),
+  LLM_URL: z.string().default('http://localhost:11434'),
+  MODEL_NAME: z.string().default('llama3'),
+  LLM_TIMEOUT_MS: z.string().default('60000').transform((val) => parseInt(val, 10)),
+  DEFAULT_MAIN_QUESTIONS: z.string().default('8').transform((val) => parseInt(val, 10)),
+
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
 
@@ -37,5 +45,8 @@ if (!parsed.success) {
   throw new Error('Invalid environment configuration');
 }
 
-export const config = parsed.data;
-export type Config = z.infer<typeof envSchema>;
+export const config = {
+  ...parsed.data,
+  MONGODB_URI: parsed.data.MONGO_URI || parsed.data.MONGODB_URI,
+};
+export type Config = typeof config;

@@ -39,7 +39,7 @@ export default {
         ring: '#2563EB',
       },
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['system-ui', '-apple-system', '"Segoe UI"', 'Roboto', 'sans-serif'],
       },
       boxShadow: {
         'sm': '0 1px 2px rgba(0,0,0,0.05)',

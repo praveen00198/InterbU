@@ -5,6 +5,9 @@ export interface InterviewTurnProps {
   speaker: 'interviewer' | 'candidate';
   messageType: 'question' | 'answer' | 'clarification' | 'code_prompt';
   text: string;
+  topic?: string;
+  isFollowUp?: boolean;
+  expectedConcepts?: string[];
   audioUrl?: string;
   latencyMs?: number;
   createdAt: Date;
@@ -17,6 +20,9 @@ export class InterviewTurn {
   public readonly speaker: 'interviewer' | 'candidate';
   public readonly messageType: 'question' | 'answer' | 'clarification' | 'code_prompt';
   public readonly text: string;
+  public readonly topic?: string;
+  public readonly isFollowUp: boolean;
+  public readonly expectedConcepts?: string[];
   public audioUrl?: string;
   public latencyMs?: number;
   public readonly createdAt: Date;
@@ -28,6 +34,9 @@ export class InterviewTurn {
     this.speaker = props.speaker;
     this.messageType = props.messageType;
     this.text = props.text;
+    this.topic = props.topic;
+    this.isFollowUp = props.isFollowUp ?? false;
+    this.expectedConcepts = props.expectedConcepts ?? [];
     this.audioUrl = props.audioUrl;
     this.latencyMs = props.latencyMs;
     this.createdAt = props.createdAt;
@@ -41,6 +50,9 @@ export class InterviewTurn {
       speaker: this.speaker,
       messageType: this.messageType,
       text: this.text,
+      topic: this.topic,
+      isFollowUp: this.isFollowUp,
+      expectedConcepts: this.expectedConcepts,
       audioUrl: this.audioUrl,
       createdAt: this.createdAt,
     };

@@ -1,5 +1,4 @@
 import crypto from 'crypto';
-import { v4 as uuidv4 } from 'uuid';
 import { config } from '../../../config/index.js';
 import { UnauthorizedError, ConflictError } from '../../../shared/errors/index.js';
 import { logger } from '../../../shared/utilities/logger.js';

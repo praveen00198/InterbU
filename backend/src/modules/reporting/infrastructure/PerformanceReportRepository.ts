@@ -9,18 +9,28 @@ export class PerformanceReportRepository implements IPerformanceReportRepository
   constructor() {
     const loaded = PersistentFileStore.loadCollection<any>('performance_reports');
     for (const [, item] of loaded) {
+      const cb = item.competencyBreakdown || { technicalAccuracy: 0, conceptualDepth: 0, problemSolving: 0, communication: 0 };
       this.memoryReports.push(
         new PerformanceReport({
           id: item.id,
           sessionId: item.sessionId,
           userId: item.userId,
-          reportVersion: item.reportVersion,
+          reportVersion: item.reportVersion || '2.0',
           overallScore: item.overallScore,
           grade: item.grade,
-          competencyBreakdown: item.competencyBreakdown,
-          strengths: item.strengths,
-          weaknesses: item.weaknesses,
-          learningRoadmap: item.learningRoadmap,
+          categoryScores: item.categoryScores || {
+            technical: cb.technicalAccuracy,
+            communication: cb.communication,
+            problemSolving: cb.problemSolving,
+            behavioral: cb.communication,
+          },
+          competencyBreakdown: cb,
+          strengths: item.strengths || [],
+          weaknesses: item.weaknesses || [],
+          topicWiseFeedback: item.topicWiseFeedback || [],
+          recommendations: item.recommendations || [],
+          suggestedTopicsToStudy: item.suggestedTopicsToStudy || [],
+          learningRoadmap: item.learningRoadmap || [],
           generatedAt: new Date(item.generatedAt),
         })
       );
@@ -35,9 +45,18 @@ export class PerformanceReportRepository implements IPerformanceReportRepository
       reportVersion: doc.reportVersion,
       overallScore: doc.overallScore,
       grade: doc.grade,
+      categoryScores: doc.categoryScores || {
+        technical: doc.competencyBreakdown.technicalAccuracy,
+        communication: doc.competencyBreakdown.communication,
+        problemSolving: doc.competencyBreakdown.problemSolving,
+        behavioral: doc.competencyBreakdown.communication,
+      },
       competencyBreakdown: doc.competencyBreakdown,
       strengths: doc.strengths,
       weaknesses: doc.weaknesses,
+      topicWiseFeedback: doc.topicWiseFeedback || [],
+      recommendations: doc.recommendations || [],
+      suggestedTopicsToStudy: doc.suggestedTopicsToStudy || [],
       learningRoadmap: doc.learningRoadmap,
       generatedAt: doc.generatedAt,
     });
@@ -70,9 +89,13 @@ export class PerformanceReportRepository implements IPerformanceReportRepository
         reportVersion: report.reportVersion,
         overallScore: report.overallScore,
         grade: report.grade,
+        categoryScores: report.categoryScores,
         competencyBreakdown: report.competencyBreakdown,
         strengths: report.strengths,
         weaknesses: report.weaknesses,
+        topicWiseFeedback: report.topicWiseFeedback,
+        recommendations: report.recommendations,
+        suggestedTopicsToStudy: report.suggestedTopicsToStudy,
         learningRoadmap: report.learningRoadmap,
         generatedAt: report.generatedAt,
       });

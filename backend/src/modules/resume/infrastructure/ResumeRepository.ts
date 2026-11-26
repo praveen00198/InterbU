@@ -21,6 +21,7 @@ export class ResumeRepository implements IResumeRepository {
           fileSizeBytes: item.fileSizeBytes,
           checksumSha256: item.checksumSha256,
           processingStatus: item.processingStatus,
+          resumeText: item.resumeText,
           analysis: item.analysis,
           uploadedAt: new Date(item.uploadedAt),
         })
@@ -38,6 +39,7 @@ export class ResumeRepository implements IResumeRepository {
       fileSizeBytes: doc.fileSizeBytes,
       checksumSha256: doc.checksumSha256,
       processingStatus: doc.processingStatus,
+      resumeText: doc.resumeText,
       analysis: doc.analysis,
       uploadedAt: doc.uploadedAt,
     });
@@ -72,6 +74,7 @@ export class ResumeRepository implements IResumeRepository {
         fileSizeBytes: resume.fileSizeBytes,
         checksumSha256: resume.checksumSha256,
         processingStatus: resume.processingStatus,
+        resumeText: resume.resumeText,
         analysis: resume.analysis,
         uploadedAt: resume.uploadedAt,
       });
@@ -88,6 +91,7 @@ export class ResumeRepository implements IResumeRepository {
         resume.id,
         {
           processingStatus: resume.processingStatus,
+          resumeText: resume.resumeText,
           analysis: resume.analysis,
         },
         { new: true }

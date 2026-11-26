@@ -1,3 +1,9 @@
+export interface TopicFeedbackItem {
+  topic: string;
+  score: number;
+  feedback: string;
+}
+
 export interface PerformanceReportProps {
   id: string;
   sessionId: string;
@@ -5,6 +11,12 @@ export interface PerformanceReportProps {
   reportVersion: string;
   overallScore: number;
   grade: string;
+  categoryScores: {
+    technical: number;
+    communication: number;
+    problemSolving: number;
+    behavioral: number;
+  };
   competencyBreakdown: {
     technicalAccuracy: number;
     conceptualDepth: number;
@@ -13,6 +25,9 @@ export interface PerformanceReportProps {
   };
   strengths: string[];
   weaknesses: string[];
+  topicWiseFeedback: TopicFeedbackItem[];
+  recommendations: string[];
+  suggestedTopicsToStudy: string[];
   learningRoadmap: Array<{
     topic: string;
     recommendation: string;
@@ -27,6 +42,12 @@ export class PerformanceReport {
   public readonly reportVersion: string;
   public readonly overallScore: number;
   public readonly grade: string;
+  public readonly categoryScores: {
+    technical: number;
+    communication: number;
+    problemSolving: number;
+    behavioral: number;
+  };
   public readonly competencyBreakdown: {
     technicalAccuracy: number;
     conceptualDepth: number;
@@ -35,6 +56,9 @@ export class PerformanceReport {
   };
   public readonly strengths: string[];
   public readonly weaknesses: string[];
+  public readonly topicWiseFeedback: TopicFeedbackItem[];
+  public readonly recommendations: string[];
+  public readonly suggestedTopicsToStudy: string[];
   public readonly learningRoadmap: Array<{
     topic: string;
     recommendation: string;
@@ -48,9 +72,13 @@ export class PerformanceReport {
     this.reportVersion = props.reportVersion;
     this.overallScore = props.overallScore;
     this.grade = props.grade;
+    this.categoryScores = props.categoryScores;
     this.competencyBreakdown = props.competencyBreakdown;
     this.strengths = props.strengths;
     this.weaknesses = props.weaknesses;
+    this.topicWiseFeedback = props.topicWiseFeedback;
+    this.recommendations = props.recommendations;
+    this.suggestedTopicsToStudy = props.suggestedTopicsToStudy;
     this.learningRoadmap = props.learningRoadmap;
     this.generatedAt = props.generatedAt;
   }
@@ -63,9 +91,13 @@ export class PerformanceReport {
       reportVersion: this.reportVersion,
       overallScore: this.overallScore,
       grade: this.grade,
+      categoryScores: this.categoryScores,
       competencyBreakdown: this.competencyBreakdown,
       strengths: this.strengths,
       weaknesses: this.weaknesses,
+      topicWiseFeedback: this.topicWiseFeedback,
+      recommendations: this.recommendations,
+      suggestedTopicsToStudy: this.suggestedTopicsToStudy,
       learningRoadmap: this.learningRoadmap,
       generatedAt: this.generatedAt,
     };

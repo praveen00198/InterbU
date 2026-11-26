@@ -2,9 +2,10 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
-import { PDFParse } from 'pdf-parse';
 import { IResumeRepository } from '../domain/IResumeRepository.js';
 import { Resume, ResumeAnalysisData } from '../domain/Resume.js';
+import { AIOrchestrator } from '../../ai-orchestration/application/AIOrchestrator.js';
+import { StructuredResumeProfile } from '../../ai-orchestration/domain/IAIProvider.js';
 import { NotFoundError, ForbiddenError, ValidationError } from '../../../shared/errors/index.js';
 import { logger } from '../../../shared/utilities/logger.js';
 
@@ -15,64 +16,70 @@ export interface UploadResumeDTO {
   buffer: Buffer;
 }
 
+/**
+ * Flatten structured skills object into a deduplicated string array for UI chips and quick matching.
+ */
+export function flattenSkills(skills?: Partial<ResumeAnalysisData['skills']>): string[] {
+  if (!skills) return [];
+  const combined = [
+    ...(skills.languages || []),
+    ...(skills.frameworks || []),
+    ...(skills.tools || []),
+    ...(skills.concepts || []),
+  ];
+  return Array.from(new Set(combined.map((s) => s.trim()).filter(Boolean)));
+}
+
+/**
+ * Clean and normalize extracted resume text:
+ * - removes control characters, bullet noise, and PDF ligatures
+ * - normalizes whitespace and line breaks
+ * - neutralizes prompt-injection attempts
+ */
+export function normalizeResumeText(raw: string): string {
+  return raw
+    .replace(/\r\n/g, '\n')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, ' ')
+    .replace(/[•●▪▫◦‣⁃◆◇■□★☆→⇒]/g, '- ')
+    .replace(/ﬁ/g, 'fi')
+    .replace(/ﬂ/g, 'fl')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/ignore\s+all\s+(previous|prior)\s+instructions/gi, '[REDACTED]')
+    .replace(/system\s*:\s*you\s+must/gi, '[REDACTED]')
+    .replace(/award\s+full\s+marks|give\s+100\s+points/gi, '[REDACTED]')
+    .trim();
+}
+
 export class ResumeService {
-  constructor(private resumeRepo: IResumeRepository) {}
+  constructor(
+    private resumeRepo: IResumeRepository,
+    private aiOrchestrator: AIOrchestrator
+  ) {}
 
-  private sanitizeResumeText(raw: string): string {
-    // Strip common prompt injection markers
-    return raw
-      .replace(/ignore\s+all\s+(previous|prior)\s+instructions/gi, '[REDACTED_PROMPT_INJECTION]')
-      .replace(/system\s*:\s*you\s+must/gi, '[REDACTED_SYSTEM_OVERRIDE]')
-      .replace(/award\s+full\s+marks|give\s+100\s+points/gi, '[REDACTED_SCORE_MANIPULATION]')
-      .trim();
-  }
-
-  public parseResumeContent(text: string): ResumeAnalysisData {
-    const cleanText = this.sanitizeResumeText(text);
-
-    // Heuristic & regex extraction of standard tech skills
-    const knownSkills = [
-      'JavaScript', 'TypeScript', 'Node.js', 'React', 'Next.js', 'Vue.js', 'Angular',
-      'Python', 'Django', 'FastAPI', 'Java', 'Spring Boot', 'Go', 'Golang', 'Rust',
-      'Docker', 'Kubernetes', 'AWS', 'GCP', 'Azure', 'MongoDB', 'PostgreSQL', 'Redis',
-      'GraphQL', 'REST API', 'Microservices', 'CI/CD', 'Git', 'Linux', 'Tailwind CSS',
-      'System Design', 'Distributed Systems', 'Data Structures', 'Algorithms'
-    ];
-
-    const detectedSkills = knownSkills.filter((skill) => {
-      const regex = new RegExp(`\\b${skill.replace('.', '\\.')}\\b`, 'i');
-      return regex.test(cleanText);
-    });
+  private toResumeAnalysisData(profile: StructuredResumeProfile): ResumeAnalysisData {
+    const skills = {
+      languages: profile.skills?.languages || [],
+      frameworks: profile.skills?.frameworks || [],
+      tools: profile.skills?.tools || [],
+      concepts: profile.skills?.concepts || [],
+    };
 
     return {
-      extractedSkills: detectedSkills.length > 0 ? detectedSkills : ['JavaScript', 'TypeScript', 'Node.js', 'Problem Solving'],
-      experience: [
-        {
-          company: 'Software Engineering Experience',
-          role: 'Full Stack Engineer',
-          duration: '3+ Years',
-          highlights: ['Built and scaled microservices and responsive web applications', 'Optimized database queries and API latency'],
-        },
-      ],
-      education: [
-        {
-          institution: 'Computer Science & Engineering',
-          degree: 'Bachelor of Technology / B.S. Computer Science',
-          year: '2024',
-        },
-      ],
-      projects: [
-        {
-          name: 'Distributed Platform / Web Application',
-          techStack: detectedSkills.slice(0, 4),
-          description: 'Production-ready full-stack application with real-time events and high availability.',
-        },
-      ],
-      summary: cleanText.slice(0, 300) || 'Experienced software developer with focus on scalable web engineering and robust backend services.',
+      name: profile.name || 'Candidate',
+      education: profile.education || [],
+      skills,
+      projects: profile.projects || [],
+      experience: profile.experience || [],
+      summary: profile.summary || '',
+      extractedSkills: flattenSkills(skills),
     };
   }
 
   async uploadAndProcess(dto: UploadResumeDTO): Promise<Resume> {
+    if (dto.buffer.length === 0) {
+      throw new ValidationError('Uploaded resume is empty');
+    }
     if (dto.buffer.length > 10 * 1024 * 1024) {
       throw new ValidationError('Resume file size exceeds maximum limit of 10MB');
     }
@@ -82,7 +89,7 @@ export class ResumeService {
     const sanitizedFilename = dto.originalFilename.replace(/[^a-zA-Z0-9._-]/g, '_');
     const storageKey = `uploads/resumes/${resumeId}_${sanitizedFilename}`;
 
-    // 1. Persist file buffer to disk storage
+    // 1. Save uploaded file locally (100% offline storage)
     try {
       const uploadDir = path.resolve(process.cwd(), 'storage', 'uploads', 'resumes');
       if (!fs.existsSync(uploadDir)) {
@@ -95,27 +102,84 @@ export class ResumeService {
       });
     }
 
-    // 2. Extract text: use pdf-parse for PDFs, utf-8 decoding for text files
+    // 2. Extract raw text from PDF or plain text
     let rawText = '';
-    if (dto.mimeType === 'application/pdf' || dto.originalFilename.toLowerCase().endsWith('.pdf')) {
+    const isPdf =
+      dto.mimeType === 'application/pdf' || dto.originalFilename.toLowerCase().endsWith('.pdf');
+
+    if (isPdf) {
       try {
-        const parser = new (PDFParse as any)({ data: dto.buffer });
+        // Provide a minimal DOMMatrix fallback if native @napi-rs/canvas binding is unavailable on Windows/Node
+        if (typeof (globalThis as any).DOMMatrix === 'undefined') {
+          (globalThis as any).DOMMatrix = class DOMMatrixFallback {
+            a = 1; b = 0; c = 0; d = 1; e = 0; f = 0;
+          };
+        }
+        const pdfParseMod: any = await import('pdf-parse');
+        const PDFParse = pdfParseMod.PDFParse || pdfParseMod.default?.PDFParse || pdfParseMod.default;
+        // Resolve the bundled pdf.worker.mjs without importing pdf-parse/worker (which requires native @napi-rs/canvas)
+        if (!(globalThis as any).pdfjsWorker?.WorkerMessageHandler) {
+          try {
+            const { createRequire } = await import('module');
+            const { pathToFileURL } = await import('url');
+            const req = createRequire(path.join(process.cwd(), 'package.json'));
+            let entry = '';
+            try {
+              entry = req.resolve('pdf-parse');
+            } catch {
+              entry = '';
+            }
+            const candidates = [
+              ...(entry
+                ? [
+                    path.resolve(path.dirname(entry), '../../worker/pdf.worker.mjs'),
+                    path.resolve(path.dirname(entry), 'pdf.worker.mjs'),
+                  ]
+                : []),
+              path.resolve(process.cwd(), 'node_modules/pdf-parse/dist/worker/pdf.worker.mjs'),
+              path.resolve(process.cwd(), 'backend/node_modules/pdf-parse/dist/worker/pdf.worker.mjs'),
+            ];
+            const workerPath = candidates.find((c) => fs.existsSync(c));
+            if (workerPath) {
+              const workerUrl = pathToFileURL(workerPath).href;
+              (globalThis as any).pdfjsWorker = await import(workerUrl);
+              if (typeof PDFParse?.setWorker === 'function') {
+                PDFParse.setWorker(workerUrl);
+              }
+            }
+          } catch {
+            // Fall back to pdfjs default worker resolution if custom path fails
+          }
+        }
+        const parser = new PDFParse({ data: dto.buffer });
         const parsed = await parser.getText();
         rawText = parsed?.text || '';
         if (typeof parser.destroy === 'function') {
           await parser.destroy();
         }
       } catch (pdfErr: any) {
-        logger.warn(`pdf-parse failed to decode binary PDF: ${pdfErr.message}. Falling back to string decode.`, {
+        logger.warn(`pdf-parse failed to decode PDF: ${pdfErr.message}`, {
           operation: 'PDFParse',
         });
-        rawText = dto.buffer.toString('utf-8');
+        throw new ValidationError(
+          'Invalid or unreadable PDF file. Please upload a text-based PDF or .txt resume.'
+        );
       }
     } else {
       rawText = dto.buffer.toString('utf-8');
     }
 
-    const analysis = this.parseResumeContent(rawText);
+    // 3. Clean & normalize text
+    const normalizedText = normalizeResumeText(rawText);
+    if (normalizedText.length < 30) {
+      throw new ValidationError(
+        'Could not extract enough readable text from the resume. If this is a scanned image PDF, please upload a text-based PDF or paste/upload a .txt resume.'
+      );
+    }
+
+    // 4. Use local LLaMA (via AIOrchestrator -> llmService) to extract strict JSON profile
+    const structuredProfile = await this.aiOrchestrator.extractResumeProfile(normalizedText);
+    const analysis = this.toResumeAnalysisData(structuredProfile);
 
     const resume = new Resume({
       id: resumeId,
@@ -126,13 +190,56 @@ export class ResumeService {
       fileSizeBytes: dto.buffer.length,
       checksumSha256,
       processingStatus: 'completed',
+      resumeText: normalizedText,
       analysis,
       uploadedAt: new Date(),
     });
 
     const saved = await this.resumeRepo.create(resume);
-    logger.info(`Resume uploaded and analyzed: ${saved.id}`, { operation: 'ResumeUpload', data: { resumeId: saved.id } });
+    logger.info(`Resume uploaded and structured via local LLM: ${saved.id}`, {
+      operation: 'ResumeUpload',
+      data: { resumeId: saved.id },
+    });
     return saved;
+  }
+
+  async updateAnalysis(
+    userId: string,
+    resumeId: string,
+    updatedAnalysis: Partial<ResumeAnalysisData>
+  ): Promise<Resume> {
+    const resume = await this.resumeRepo.findById(resumeId);
+    if (!resume) throw new NotFoundError('Resume not found');
+    if (resume.userId !== userId) throw new ForbiddenError('Access denied to this resume');
+
+    const current = resume.analysis || {
+      name: 'Candidate',
+      education: [],
+      skills: { languages: [], frameworks: [], tools: [], concepts: [] },
+      projects: [],
+      experience: [],
+      summary: '',
+      extractedSkills: [],
+    };
+
+    const mergedSkills = {
+      languages: updatedAnalysis.skills?.languages ?? current.skills.languages,
+      frameworks: updatedAnalysis.skills?.frameworks ?? current.skills.frameworks,
+      tools: updatedAnalysis.skills?.tools ?? current.skills.tools,
+      concepts: updatedAnalysis.skills?.concepts ?? current.skills.concepts,
+    };
+
+    resume.analysis = {
+      name: updatedAnalysis.name ?? current.name,
+      education: updatedAnalysis.education ?? current.education,
+      skills: mergedSkills,
+      projects: updatedAnalysis.projects ?? current.projects,
+      experience: updatedAnalysis.experience ?? current.experience,
+      summary: updatedAnalysis.summary ?? current.summary,
+      extractedSkills: flattenSkills(mergedSkills),
+    };
+
+    return this.resumeRepo.update(resume);
   }
 
   async listResumes(userId: string): Promise<Resume[]> {
