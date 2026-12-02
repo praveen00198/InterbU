@@ -87,16 +87,22 @@ export const GeneratedQuestionSchema = z.object({
   rationale: z.string().default(''),
 });
 
+const clampScore = (max) =>
+  z.coerce
+    .number()
+    .catch(0)
+    .transform((n) => Math.max(0, Math.min(max, Math.round(n * 10) / 10)));
+
 /**
  * Zod schema for strict answer evaluation output from LLaMA.
  */
 export const AnswerEvaluationSchema = z.object({
-  completenessScore: z.number().min(0).max(10),
-  technicalDepthScore: z.number().min(0).max(10),
-  clarityScore: z.number().min(0).max(10),
+  completenessScore: clampScore(10),
+  technicalDepthScore: clampScore(10),
+  clarityScore: clampScore(10),
   gaps: z.array(z.string()).default([]),
   strengths: z.array(z.string()).default([]),
-  verdict: z.enum(['weak', 'average', 'good']),
+  verdict: z.enum(['weak', 'average', 'good']).catch('average'),
   feedback: z.string().default(''),
 });
 
@@ -104,12 +110,12 @@ export const AnswerEvaluationSchema = z.object({
  * Zod schema for the final interview performance report.
  */
 export const FinalReportSchema = z.object({
-  overallScore: z.number().min(0).max(100),
+  overallScore: clampScore(100),
   categoryScores: z.object({
-    technical: z.number().min(0).max(100),
-    communication: z.number().min(0).max(100),
-    problemSolving: z.number().min(0).max(100),
-    behavioral: z.number().min(0).max(100),
+    technical: clampScore(100),
+    communication: clampScore(100),
+    problemSolving: clampScore(100),
+    behavioral: clampScore(100),
   }),
   strengths: z.array(z.string()).default([]),
   weaknesses: z.array(z.string()).default([]),
@@ -117,7 +123,7 @@ export const FinalReportSchema = z.object({
     .array(
       z.object({
         topic: z.string(),
-        score: z.number().min(0).max(100),
+        score: clampScore(100),
         feedback: z.string(),
       })
     )
