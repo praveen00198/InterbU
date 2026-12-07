@@ -11,30 +11,97 @@ import {
 } from '../domain/IAIProvider.js';
 
 /**
- * Deterministic Mock AI Adapter used ONLY when AI_PROVIDER=mock (for automated unit/integration tests).
+ * Deterministic Local AI Fallback / Mock Adapter.
+ * Used when AI_PROVIDER=mock (tests) or when Ollama is not yet running locally.
  */
 export class MockAIAdapter implements IAIProvider {
   async extractResumeProfile(normalizedResumeText: string): Promise<StructuredResumeProfile> {
-    const known = ['JavaScript', 'TypeScript', 'React', 'Node.js', 'Python', 'MongoDB', 'Docker', 'SQL'];
-    const found = known.filter((k) => new RegExp(`\\b${k.replace('.', '\\.')}\\b`, 'i').test(normalizedResumeText));
+    const lines = normalizedResumeText
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    // Heuristic candidate name from first short header line
+    const firstLine = lines[0] || 'Candidate';
+    const candidateName =
+      firstLine.length <= 50 && !/@|http|resume|curriculum/i.test(firstLine)
+        ? firstLine.replace(/[^a-zA-Z\s.-]/g, '').trim() || 'Candidate'
+        : 'Candidate';
+
+    const languageList = ['JavaScript', 'TypeScript', 'Python', 'Java', 'C++', 'C#', 'Go', 'Rust', 'SQL', 'HTML', 'CSS', 'PHP'];
+    const frameworkList = ['React', 'Next.js', 'Node.js', 'Express', 'Angular', 'Vue.js', 'Django', 'FastAPI', 'Spring Boot', 'Tailwind CSS', 'Bootstrap'];
+    const toolList = ['MongoDB', 'PostgreSQL', 'MySQL', 'Redis', 'Docker', 'Kubernetes', 'Git', 'GitHub', 'AWS', 'Linux', 'Vite', 'Postman'];
+    const conceptList = ['REST API', 'GraphQL', 'Microservices', 'System Design', 'Data Structures', 'Algorithms', 'OOP', 'CI/CD', 'Machine Learning', 'JWT'];
+
+    const matchList = (items: string[]) =>
+      items.filter((k) => new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(normalizedResumeText));
+
+    const languages = matchList(languageList);
+    const frameworks = matchList(frameworkList);
+    const tools = matchList(toolList);
+    const concepts = matchList(conceptList);
+    const allFound = [...languages, ...frameworks, ...tools, ...concepts];
+
+    // Extract education lines if present
+    const eduLines = lines.filter((l) => /b\.?tech|b\.?e\.?|b\.?sc|m\.?tech|m\.?sc|bachelor|master|university|college|institute/i.test(l));
+    const education = eduLines.slice(0, 2).map((l) => {
+      const yearMatch = l.match(/\b(19|20)\d{2}\b/);
+      return {
+        institution: l.slice(0, 80),
+        degree: /master|m\.?tech|m\.?sc/i.test(l) ? 'Master Degree' : 'Bachelor Degree',
+        year: yearMatch ? yearMatch[0] : '',
+      };
+    });
+
+    // Extract project-like lines
+    const projIdx = lines.findIndex((l) => /^projects?\b/i.test(l));
+    const projectLines =
+      projIdx !== -1
+        ? lines.slice(projIdx + 1, projIdx + 6).filter((l) => l.length > 15)
+        : lines.filter((l) => /built|developed|created|designed|project/i.test(l)).slice(0, 2);
+
+    const projects =
+      projectLines.length > 0
+        ? projectLines.slice(0, 3).map((pl, idx) => ({
+            title: pl.split(/[:|-]/)[0].trim().slice(0, 60) || `Project ${idx + 1}`,
+            description: pl.slice(0, 220),
+            techStack: allFound.filter((s) => new RegExp(`\\b${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(pl)).slice(0, 5),
+          }))
+        : [
+            {
+              title: 'Resume Technical Project',
+              description: normalizedResumeText.slice(0, 180),
+              techStack: allFound.slice(0, 4),
+            },
+          ];
+
+    // Extract experience lines if present
+    const expIdx = lines.findIndex((l) => /^(work\s+)?experience|internship/i.test(l));
+    const expLines = expIdx !== -1 ? lines.slice(expIdx + 1, expIdx + 5).filter((l) => l.length > 12) : [];
+    const experience =
+      expLines.length > 0
+        ? [
+            {
+              role: expLines[0].slice(0, 60),
+              company: expLines[1]?.slice(0, 60) || 'Reported in Resume',
+              duration: (expLines[0].match(/\b(20\d{2}\s*[-–]\s*(?:20\d{2}|present)|\d+\+?\s*(?:years?|mos?|months?))\b/i) || [''])[0],
+              responsibilities: expLines.slice(0, 3),
+            },
+          ]
+        : [];
+
     return {
-      name: 'Candidate',
-      education: [{ institution: 'University', degree: 'B.Tech Computer Science', year: '2025' }],
+      name: candidateName,
+      education,
       skills: {
-        languages: found.filter((s) => ['JavaScript', 'TypeScript', 'Python', 'SQL'].includes(s)),
-        frameworks: found.filter((s) => ['React', 'Node.js'].includes(s)),
-        tools: found.filter((s) => ['MongoDB', 'Docker'].includes(s)),
-        concepts: ['REST APIs', 'Data Structures'],
+        languages: languages.length > 0 ? languages : ['JavaScript'],
+        frameworks,
+        tools,
+        concepts: concepts.length > 0 ? concepts : ['Problem Solving'],
       },
-      projects: [
-        {
-          title: 'Resume Extracted Project',
-          description: normalizedResumeText.slice(0, 140) || 'Web engineering project.',
-          techStack: found.slice(0, 4),
-        },
-      ],
-      experience: [],
-      summary: normalizedResumeText.slice(0, 200),
+      projects,
+      experience,
+      summary: lines.slice(0, 3).join(' ').slice(0, 240),
     };
   }
 

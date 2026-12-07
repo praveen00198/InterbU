@@ -39,7 +39,7 @@ export const CrisisBanner: React.FC<CrisisBannerProps> = ({
                 {res.type === 'phone' ? (
                   <Phone className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 ) : res.type === 'text' ? (
-                  <MessageSquare className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                  <MessageSquare className="w-4 h-4 text-slate-700 shrink-0 mt-0.5" />
                 ) : (
                   <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                 )}

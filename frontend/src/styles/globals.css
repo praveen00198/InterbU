@@ -4,18 +4,18 @@
 
 @layer base {
   :root {
-    --color-primary: #2563EB;
+    --color-primary: #334155;
     --color-on-primary: #FFFFFF;
-    --color-secondary: #3B82F6;
-    --color-accent: #EA580C;
-    --color-background: #F8FAFC;
-    --color-foreground: #1E293B;
+    --color-secondary: #475569;
+    --color-accent: #0F172A;
+    --color-background: #F1F5F9;
+    --color-foreground: #0F172A;
     --color-card: #FFFFFF;
-    --color-muted: #E9EFF8;
+    --color-muted: #E2E8F0;
     --color-muted-foreground: #475569;
-    --color-border: #E2E8F0;
+    --color-border: #CBD5E1;
     --color-destructive: #DC2626;
-    --color-ring: #2563EB;
+    --color-ring: #475569;
   }
 
   body {

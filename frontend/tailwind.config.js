@@ -8,44 +8,44 @@ export default {
     extend: {
       colors: {
         primary: {
-          DEFAULT: '#2563EB',
+          DEFAULT: '#334155', // Slate 700
           foreground: '#FFFFFF',
-          hover: '#1D4ED8',
+          hover: '#1E293B',   // Slate 800
         },
         secondary: {
-          DEFAULT: '#3B82F6',
+          DEFAULT: '#475569', // Slate 600
           foreground: '#FFFFFF',
         },
         accent: {
-          DEFAULT: '#EA580C',
+          DEFAULT: '#0F172A', // Slate 900
           foreground: '#FFFFFF',
-          hover: '#C2410C',
+          hover: '#1E293B',   // Slate 800
         },
-        background: '#F8FAFC',
-        foreground: '#1E293B',
+        background: '#F1F5F9', // Slate 100
+        foreground: '#0F172A', // Slate 900
         card: {
           DEFAULT: '#FFFFFF',
-          foreground: '#1E293B',
+          foreground: '#0F172A',
         },
         muted: {
-          DEFAULT: '#E9EFF8',
-          foreground: '#475569',
+          DEFAULT: '#E2E8F0', // Slate 200
+          foreground: '#475569', // Slate 600
         },
-        border: '#E2E8F0',
+        border: '#CBD5E1',    // Slate 300
         destructive: {
           DEFAULT: '#DC2626',
           foreground: '#FFFFFF',
         },
-        ring: '#2563EB',
+        ring: '#475569',      // Slate 600
       },
       fontFamily: {
         sans: ['system-ui', '-apple-system', '"Segoe UI"', 'Roboto', 'sans-serif'],
       },
       boxShadow: {
-        'sm': '0 1px 2px rgba(0,0,0,0.05)',
-        'md': '0 4px 6px rgba(0,0,0,0.07)',
-        'lg': '0 10px 15px rgba(0,0,0,0.08)',
-        'xl': '0 20px 25px rgba(0,0,0,0.1)',
+        'sm': '0 1px 2px rgba(15,23,42,0.06)',
+        'md': '0 4px 6px rgba(15,23,42,0.08)',
+        'lg': '0 10px 15px rgba(15,23,42,0.1)',
+        'xl': '0 20px 25px rgba(15,23,42,0.12)',
       },
     },
   },

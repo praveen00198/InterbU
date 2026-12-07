@@ -22,6 +22,7 @@ const envSchema = z.object({
   LLM_URL: z.string().default('http://localhost:11434'),
   MODEL_NAME: z.string().default('llama3'),
   LLM_TIMEOUT_MS: z.string().default('60000').transform((val) => parseInt(val, 10)),
+  LLM_FALLBACK_TO_MOCK: z.string().default('true').transform((val) => val !== 'false'),
   DEFAULT_MAIN_QUESTIONS: z.string().default('8').transform((val) => parseInt(val, 10)),
 
   GEMINI_API_KEY: z.string().optional().default(''),

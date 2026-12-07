@@ -22,7 +22,7 @@ export const LandingPage: React.FC = () => {
     <div className="flex flex-col min-h-screen">
       {/* Hero Section */}
       <section className="relative overflow-hidden pt-16 pb-24 lg:pt-24 lg:pb-32">
-        <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(37,99,235,0.15),rgba(255,255,255,0))]"></div>
+        <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(51,65,85,0.16),rgba(255,255,255,0))]"></div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20 mb-8 animate-in fade-in slide-in-from-bottom-3 duration-500">
             <Sparkles className="w-4 h-4" />
@@ -31,7 +31,7 @@ export const LandingPage: React.FC = () => {
 
           <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-foreground max-w-4xl mx-auto leading-[1.1]">
             Master Your Next Tech Interview with an{' '}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-blue-600">
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-slate-700 to-slate-500">
               Adaptive AI Lead
             </span>
           </h1>
@@ -111,7 +111,7 @@ export const LandingPage: React.FC = () => {
 
             <Card className="p-8 hover:shadow-md transition-shadow">
               <CardContent className="p-0 space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
                   <Mic className="w-6 h-6" />
                 </div>
                 <h3 className="text-lg font-bold text-foreground">Real-time Voice & Audio</h3>

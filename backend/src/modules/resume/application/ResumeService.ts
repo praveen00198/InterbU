@@ -69,8 +69,14 @@ export class ResumeService {
       name: profile.name || 'Candidate',
       education: profile.education || [],
       skills,
-      projects: profile.projects || [],
-      experience: profile.experience || [],
+      projects: (profile.projects || []).map((p) => ({
+        ...p,
+        name: p.title,
+      })),
+      experience: (profile.experience || []).map((e) => ({
+        ...e,
+        highlights: e.responsibilities,
+      })),
       summary: profile.summary || '',
       extractedSkills: flattenSkills(skills),
     };

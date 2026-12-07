@@ -15,6 +15,7 @@ export interface ResumeAnalysisData {
   skills: ResumeSkillsGroup;
   projects: Array<{
     title: string;
+    name?: string;
     description: string;
     techStack: string[];
   }>;
@@ -23,6 +24,7 @@ export interface ResumeAnalysisData {
     company: string;
     duration: string;
     responsibilities: string[];
+    highlights?: string[];
   }>;
   summary: string;
   // Flattened convenience array derived from skills.*

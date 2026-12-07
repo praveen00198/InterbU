@@ -65,7 +65,7 @@ export const AuthPage: React.FC = () => {
     <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center p-4 sm:p-6 lg:p-8">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="inline-flex p-3 rounded-2xl bg-gradient-to-tr from-primary to-blue-500 text-white shadow-md mb-4">
+          <div className="inline-flex p-3 rounded-2xl bg-gradient-to-tr from-slate-700 to-slate-500 text-white shadow-md mb-4">
             <Sparkles className="w-6 h-6" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
